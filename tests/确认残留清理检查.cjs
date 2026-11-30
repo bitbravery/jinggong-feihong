@@ -23,7 +23,7 @@ function harness(residues){
   return {call:msg=>new Promise(r=>listener(msg,{url:'extension://index.html',tab:{id:2}},r)),stages,stats:()=>({dismissed,residueCalls})};
 }
 (async()=>{
-  const order={id:'JGKD202610238276',status:'订单申请'};
+  const order={id:'JGKD2026000000011',status:'订单申请'};
   let h=harness([1,0]);
   let r=await h.call({type:'prepare',order});
   assert(r.ok,'残留清掉后应能继续：'+r.error);

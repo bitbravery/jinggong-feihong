@@ -1,7 +1,7 @@
 // 精确回查：条件组合兼容“值=$and”与“文字=满足以上所有条件”，控件不可用就直接点，
 // 最终只认“已选中”这一事实；点不中就继续等，绝不带着“或”的条件去回查。
 const assert=require('node:assert/strict'),vm=require('node:vm'),{sourceAction}=require('../source.js');
-const id='JGKD2026092036825';
+const id='JGKD2026000000003';
 const state={landOnChecked:false,swallowGroup:true,field:'单号',requests:0,relation:'小于',groupValue:''};
 const input={value:'',isConnected:true};
 const radio={id:'mini-17$ck$0',value:'$and',checked:false,click(){this.checked=state.landOnChecked;}};

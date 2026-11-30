@@ -16,7 +16,7 @@ ctx.fakeRun=async c=>{
 };
 vm.runInContext('run=fakeRun;',ctx);
 const call=msg=>new Promise(r=>listener(msg,{url:'extension://index.html',tab:{id:2}},r));
-const order='JGKD2026123456789';
+const order='JGKD2026000000007';
 
 (async()=>{
  // 1. 第一次 0 条，第二次才出现目标状态 → 必须重试并成功

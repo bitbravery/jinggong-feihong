@@ -4,8 +4,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 const {allowed}=require('../write-policy.js');
 const live=fs.readFileSync(__dirname+'/../live.js','utf8');
 
-assert(allowed([{id:'JGKD2026000000001'}]),'合法单号应允许');
-assert(!allowed([{id:'JGKD2026000000001'},{id:'JGKD2026000000001'}]),'重复单号应拒绝');
+assert(allowed([{id:'JGKD2026000000005'}]),'合法单号应允许');
+assert(!allowed([{id:'JGKD2026000000005'},{id:'JGKD2026000000005'}]),'重复单号应拒绝');
 assert(!allowed([{id:'BAD-1'}]),'非 JGKD 单号应拒绝');
 
 assert(!/batchConfirm/.test(live),'已取消“输入单量”这一步，不应再引用 batchConfirm');

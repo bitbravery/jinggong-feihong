@@ -19,7 +19,7 @@ ctx.fakeRun=async c=>{if(c.type==='formActive')return [{formActive:true}];
 };
 vm.runInContext('run=fakeRun;',ctx);
 const call=msg=>new Promise(r=>listener(msg,{url:'extension://index.html',tab:{id:2}},r));
-const order={id:'JGKD2026092036825',status:'订单申请'};
+const order={id:'JGKD2026000000003',status:'订单申请'};
 (async()=>{
  let r=await call({type:'prepare',order});
  assert(!r.ok);

@@ -234,7 +234,7 @@ function liveRun(result){
   assert(r.ok,JSON.stringify(r)+' clicks='+P.clicks);
   assert.deepEqual(P.clicks,['centerButton','packageCard','queryCard','todoCount','serviceCard'],'每个只点一次：'+P.clicks);
   assert.deepEqual(names(P).sort(),[...STD].sort());
-  assert(r.data.trail.some(x=>/页面已加载完，稳 1\.5 秒/.test(x)),'过程记录要写出等加载');
+  assert(r.data.trail.some(x=>/页面已加载完，稳 0\.6 秒/.test(x)),'过程记录要写出等加载');
   console.log('通过：每开一个页面都等它加载完、稳住再开下一个，门户不会把还在加载的标签换掉，四个都留得住。');
  }
 

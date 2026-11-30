@@ -22,12 +22,6 @@ if(globalThis.chrome?.runtime?.onMessage)chrome.runtime.onMessage.addListener(m=
  if(m.type==='standardStage'){$('bulkText').textContent='打开原站标准页面：'+m.text;const c=$('connection');if(c)c.textContent='打开原站标准页面：'+m.text;}
  if(m.type==='statusSync'){
   if(typeof statusBusy!=='undefined'&&statusBusy&&historyStatusMode==='fast'){const b=$('batchStatusCheck');if(b)b.textContent='快速查询中 '+m.done+'/'+m.total;}
-  if(busy){
-   const t=$('bulkText');if(t)t.textContent='正在核对实际状态 '+m.done+'/'+m.total+'…';
-   const bar=$('bulkBar');if(bar){bar.max=m.total||1;bar.value=m.done||0;}
-   const cnt=$('bulkCount');if(cnt)cnt.textContent='已回查 '+m.done+'/'+m.total+' 单';
-   if(m.id&&m.status){const hit=records.flow.find(o=>o.id===m.id&&o.flow==='已办');if(hit){hit.status=m.status;hit.statusSource='query';try{render();}catch{}}}
-  }
  }
 });
 let readProgress={rows:0,total:null,page:0,pages:null,percent:null,started:0,note:''};
@@ -40,9 +34,9 @@ let officeKeywords=defaultOfficeKeywords;try{const v=JSON.parse(localStorage.get
 function personBadge(o){const info=senderInfo(o,officeKeywords);return `<span class="person-tag person-${info.kind}">${info.kind==='student'?'●':info.kind==='teacher'?'◆':info.kind==='service'?'✉':'?'} ${E(info.label)}</span>${info.proxy?'<small class="proxy-tag">↗ 疑似代老师下单 · 地址推断，待核实</small>':''}`;}
 let sortColumn='',sortDescending=false;
 let campus='良乡',activeColumn='all',activeColumns=new Set(['all']);
-let currentView='orders',flowTab='待办',selected=new Set(),snapshots={query:null,flow:null},records={query:[],flow:[]},mappings=Object.create(null),audit=[],pending=[],busy=false,standardBusy=false,prepared=false,writePhase='idle';
+let currentView='orders',selected=new Set(),snapshots={query:null,flow:null},records={query:[],flow:[]},mappings=Object.create(null),audit=[],pending=[],busy=false,standardBusy=false,prepared=false,writePhase='idle';
 // 每个页面自己记住滚动位置：首次进入从顶部开始，切走再切回来回到刚才停留的位置
-const viewScroll={orders:0,flow:0,settings:0,history:0,tips:0};
+const viewScroll={orders:0,settings:0,history:0,tips:0};
 let lastReadError='';
 const key='feihong-connector-settings-v1',mKey='feihong-mappings-v1';
 try{const m=JSON.parse(localStorage.getItem(mKey)||'null');if(m&&typeof m==='object')for(const [k,v]of Object.entries(m))if(['北校区','东校区','南校区','东南校区'].includes(v))mappings[k]=v;}catch{}
@@ -64,7 +58,7 @@ function toast(s,duration=6500){
  toast.timer=setTimeout(()=>el.hidden=true,duration);
 }
 async function request(msg){if(!globalThis.chrome?.runtime?.id)throw Error('请按安装说明加载扩展，并从原站点击扩展图标打开；不要双击此HTML。');const r=await chrome.runtime.sendMessage(msg);if(!r?.ok)throw Error(r?.error==='不支持的操作'?'后台组件仍是旧版本：请在 Edge 扩展卡片点圆形箭头重新加载，再回学校页点击扩展图标。仅刷新工作台不会更新后台。':r?.error||'扩展连接已中断，请在原站重新点击扩展图标。');return r.data;}
-function kind(){return currentView==='flow'?'flow':'query';}
+function kind(){return 'query';}
 // v1.0.24：浏览器会给后台标签页限速/休眠，原站在后台时门户切标签、加载调整单会慢到超时（批量“网不好时大片失败”的原因）。
 // 长操作期间请后台把原站标签页切到前台，结束后再切回工作台；进度显示在工具栏飞鸿图标上。
 async function portalFront(on){try{await request({type:'portalFront',on});}catch{}}
@@ -84,11 +78,15 @@ function orders(){return records[kind()];}
 // v1.0.33：流程合并进「快件查询及状态调整」——分类标签最前面是「待办」：本窗口校区发出、等审批的新单（原站【流程】→待办），审批通过后才进快件查询
 function todoRows(){return (records.flow||[]).filter(o=>o.flow==='待办'&&o.fromCampus===campus);}
 function todoActive(){return currentView==='orders'&&activeColumns.has('todo');}
-function filtered(){const selectedDirection=$('direction').value;const f={status:'all',direction:'all',identity:$('identity').value,region:$('region').value,search:$('search').value,officeKeywords};const todo=todoActive();return FeiHong.queryRows((todo?todoRows():orders()).filter(o=>matches(o,f,mappings)&&CampusPerspective.includes(o,campus,selectedDirection)&&(currentView==='flow'?o.flow===flowTab&&o.fromCampus===campus:todo||CampusPerspective.matchesColumns(o,campus,activeColumns,mappings))),{day:$('orderDay').value,sort:sortColumn,descending:sortDescending});}
+function filtered(){const selectedDirection=$('direction').value;const f={status:'all',direction:'all',identity:$('identity').value,region:$('region').value,search:$('search').value,officeKeywords};const todo=todoActive();return FeiHong.queryRows((todo?todoRows():orders()).filter(o=>matches(o,f,mappings)&&CampusPerspective.includes(o,campus,selectedDirection)&&(todo||CampusPerspective.matchesColumns(o,campus,activeColumns,mappings))),{day:$('orderDay').value,sort:sortColumn,descending:sortDescending});}
 // v1.0.22：每次读取都用本次结果刷新（流程只刷新本次读的分类），不再在旧数据上做加法——
 // 只增不减会让原站上已经变了的状态、已经离开该分类的单一直留在工作台里。
 // 唯一保留的是“已办”里经「实际状态回查」核实过、或工作台刚改成功的状态：原站已办列表的物流状态一律显示订单申请，不能拿它覆盖真实状态。
 // keepOld=true：这次读到的结果不可信（流程列表 0 行、又没等过加载确认），保留旧列表不动。
+// v1.0.37：原站「快件查询」大约 1 分钟才刷新一次状态（手动刷新也没用）。工作台刚改成功（或刚“通过并揽件”）的单，
+// 3 分钟内如果快件查询读回来的还是改之前的状态、或者还没出现，先按工作台的结果显示，不拿旧数据覆盖；过了 3 分钟以原站为准。
+const STALE_HOLD_MS=180000;
+const freshWrite=o=>!!o&&['write','approve','form'].includes(o.statusSource)&&Date.now()-(o.writtenAt||0)<STALE_HOLD_MS;
 function mergeParsed(parsed,kind,flowTab,{keepOld=false}={}){
  const isFlow=kind==='flow'&&flowTab;
  const oldRows=isFlow?records.flow.filter(o=>o.flow===flowTab):records[kind];
@@ -96,26 +94,34 @@ function mergeParsed(parsed,kind,flowTab,{keepOld=false}={}){
  if(keepOld)return {rows:oldRows,added:0,updated:0,removed:0,changed:0,kept:true,oldCount:oldRows.length,others,isFlow};
  const key=o=>o.id+'|'+(SourceMapping.fingerprint?SourceMapping.fingerprint(o):'');
  const prevOf=new Map();for(const o of oldRows)if(!prevOf.has(key(o)))prevOf.set(key(o),o);
+ const injectedOf=new Map(oldRows.filter(o=>o.injected).map(o=>[o.id,o]));
  const seen=new Set(),rows=[];
- let added=0,updated=0,changed=0;
+ let added=0,updated=0,changed=0,held=0;
  for(const n of parsed){
-  const k=key(n),prev=prevOf.get(k);seen.add(k);
+  const k=key(n),prev=prevOf.get(k)||(kind==='query'?injectedOf.get(n.id):undefined);seen.add(k);if(prev)seen.add(key(prev));
   if(!prev){rows.push(n);added++;continue;}
   updated++;
   const keepQuery=['query','write'].includes(prev.statusSource)&&n.sourceKind==='flow'&&n.flow==='已办';
-  const next={...n,history:prev.history||n.history,...(keepQuery?{status:prev.status,statusSource:prev.statusSource}:{})};
+  const stale=kind==='query'&&freshWrite(prev)&&n.status!==prev.status&&(prev.statusSource==='approve'?n.status==='订单申请'&&prev.status==='订单申请':n.status===prev.writeFrom);
+  if(stale)held++;
+  const next={...n,history:prev.history||n.history,...(keepQuery||stale?{status:prev.status,statusSource:prev.statusSource,writeFrom:prev.writeFrom,writtenAt:prev.writtenAt}:{})};
   if(next.status!==prev.status)changed++;
   rows.push(next);
  }
+ // 刚通过、快件查询里还没出现的单先留着（同样只留 3 分钟）。v1.0.39：看 injected，不看 statusSource——改成「已揽件」后它会变成 write，以前就漏了；
+ // 单号已经读到就不留，免得两边字段略有出入时同一单出现两行
+ const parsedIds=new Set(parsed.map(n=>n.id));
+ if(kind==='query')for(const o of oldRows)if(!parsedIds.has(o.id)&&o.injected&&freshWrite(o)){rows.push(o);seen.add(key(o));held++;}
  const removed=oldRows.filter(o=>!seen.has(key(o))).length;
  if(isFlow)records.flow=[...others,...rows];else records[kind]=rows;
  // v1.0.28：读到待办/已办就记下各单的下单时分，并给已经读过的快件查询记录补上
  if(isFlow){rememberOrderTimes(parsed);fillQueryTimes(records.query);}
- return {rows,added,updated,removed,changed,oldCount:oldRows.length,others,isFlow};
+ return {rows,added,updated,removed,changed,held,oldCount:oldRows.length,others,isFlow};
 }
 // v1.0.17：原站已确认提交后，把本地同单号的状态改成目标（标“工作台已改”），免得列表还显示旧状态、再改同一单被核对拦下。
 // 下一次从「快件查询」读到该单时以原站为准覆盖；已办流程列表的“订单申请”不会覆盖它（见 mergeParsed）。
-function markWritten(id,status){let n=0;for(const k of ['query','flow'])records[k]=records[k].map(o=>o.id===id?(n++,{...o,status,statusSource:'write'}):o);return n;}
+// v1.0.37：记下改之前的状态和时间（writeFrom / writtenAt），供 mergeParsed 判断“原站快件查询还没更新”
+function markWritten(id,status){let n=0;const now=Date.now();for(const k of ['query','flow'])records[k]=records[k].map(o=>{if(o.id!==id)return o;n++;const from=o.statusSource==='write'&&now-(o.writtenAt||0)<STALE_HOLD_MS?o.writeFrom:o.status;return {...o,status,statusSource:'write',writeFrom:from,writtenAt:now};});return n;}
 // 待办读到的是第 1 页且原站总数 = 本页行数：这就是待办的全部（批量通过后的核对据此说“原站待办”还是“当前页”）
 // v1.0.20：0 行只有在后台等过加载、确认原站确实为空（emptyConfirmed）时才算数
 function wholeTodo(s){return !!s&&s.kind==='flow'&&s.flowTab==='待办'&&(s.page||1)===1&&Number.isInteger(s.total)&&Array.isArray(s.rows)&&s.rows.length===s.total&&(s.rows.length>0||!!s.emptyConfirmed);}
@@ -152,31 +158,30 @@ function setSnapshotExtra(s,{singlePage=false}={}){
  const m=mergeParsed(parsed,s.kind,s.flowTab,{keepOld:untrustedEmpty(s)});
  // v1.0.17：total/pageSize 保持原站的值（翻页、“原站共 N 条”要用）；本次读回的行数记 fetched
  snapshots[s.kind]={...s,rows:m.rows,total:s.total,pageSize:s.pageSize,fetched:parsed.length,localCount:m.rows.length,singlePage,merged:m.oldCount>0,mergeAdded:m.added,mergeUpdated:m.updated,mergeOld:m.oldCount};
- return {first:m.oldCount===0,added:m.added,updated:m.updated,removed:m.removed,changed:m.changed,kept:!!m.kept,total:m.rows.length,rows:m.rows};
+ return {first:m.oldCount===0,added:m.added,updated:m.updated,removed:m.removed,changed:m.changed,held:m.held||0,kept:!!m.kept,total:m.rows.length,rows:m.rows};
 }
 // 读取完成后的一句话：刷新了多少条，和上次比新出现 / 不见了 / 状态变了各多少
-function refreshNote(m){if(m.kept)return '这次读到的列表是空的，可能还没加载出来，保留了上次的列表';if(m.first)return '共 '+m.total+' 条';const bits=[m.added?'新出现 '+m.added+' 条':'',m.removed?'不再出现 '+m.removed+' 条':'',m.changed?'状态有变化 '+m.changed+' 条':''].filter(Boolean);return '已刷新，共 '+m.total+' 条'+(bits.length?'（和上次比：'+bits.join('，')+'）':'（和上次一样）');}
+function refreshNote(m){if(m.kept)return '这次读到的列表是空的，可能还没加载出来，保留了上次的列表';if(m.first)return '共 '+m.total+' 条';const bits=[m.added?'新出现 '+m.added+' 条':'',m.removed?'不再出现 '+m.removed+' 条':'',m.changed?'状态有变化 '+m.changed+' 条':''].filter(Boolean);return '已刷新，共 '+m.total+' 条'+(bits.length?'（和上次比：'+bits.join('，')+'）':'（和上次一样）')+(m.held?'；其中 '+m.held+' 单 3 分钟内刚改过，原站快件查询约 1 分钟才更新，先按工作台的结果显示':'');}
 // v1.0.22：所有读取都用本次结果刷新（见 mergeParsed）
 function setSnapshot(s){return setSnapshotExtra(s);}
 function mergeSnapshot(s){return setSnapshotExtra(s,{singlePage:true});}
-async function requireComponent(){const c=await request({type:'hello'});if(!c||!c.recentRead||c.version!=='1.0.35')throw Error('后台版本不匹配（'+((c&&c.version)||'未知')+'）：请在 Edge 扩展管理页重新加载扩展，再从原站点击红色飞鸿图标重新连接。');}
+async function requireComponent(){const c=await request({type:'hello'});if(!c||!c.recentRead||c.version!=='1.0.44')throw Error('后台版本不匹配（'+((c&&c.version)||'未知')+'）：请在 Edge 扩展管理页重新加载扩展，再从原站点击红色飞鸿图标重新连接。');}
 async function read(){
  if(todoActive()){readTodoNow();return;}
- if(busy)return;try{await requireComponent();}catch(err){toast(err.message,8000);return;}lastReadError='';lastReadIds=null;readProgress={rows:0,total:null,page:0,pages:1,percent:null,started:performance.now(),note:'读取当前页'};busy=true;render();$('readSource').textContent='正在读取…';$('bulkProgress').hidden=false;$('bulkBar').hidden=false;$('cancelBulk').textContent='停止读取';$('cancelBulk').disabled=true;$('bulkText').textContent='正在读取原站当前页…';$('bulkCount').textContent='已查询 0 条 · 等待当前页返回';$('bulkElapsed').textContent='';$('bulkBar').removeAttribute('value');drawReadProgress();
+ if(busy||portalInUse())return;try{await requireComponent();}catch(err){toast(err.message,8000);return;}lastReadError='';lastReadIds=null;readProgress={rows:0,total:null,page:0,pages:1,percent:null,started:performance.now(),note:'读取当前页'};busy=true;render();$('readSource').textContent='正在读取…';$('bulkProgress').hidden=false;$('bulkBar').hidden=false;$('cancelBulk').textContent='停止读取';$('cancelBulk').disabled=true;$('bulkText').textContent='正在读取原站当前页…';$('bulkCount').textContent='已查询 0 条 · 等待当前页返回';$('bulkElapsed').textContent='';$('bulkBar').removeAttribute('value');drawReadProgress();
  try{  // v1.0.26：读取当前页（快件查询、待办、已办）也让原站在前台：切分类、等列表加载都靠原站页面自己跑
-   const s=await withPortalFront(()=>request({type:'read',kind:kind(),flowTab}));
-   if(kind()==='query'&&(!s.rows||s.rows.length===0)){
+   const s=await withPortalFront(()=>request({type:'read',kind:'query'}));
+   if(!s.rows||s.rows.length===0){
      const keep=records.query.length>0;
      $('connection').textContent=keep?('原站查询页暂无数据，已保留上次读取的 '+records.query.length+' 条'):'原站查询页暂无数据';
      toast(keep?'原站查询页暂无数据（可能还在加载），已保留上次结果；可再点一次「读取当前页」。':'原站查询页暂无数据：请确认门户停在查询结果页并已查询，再点「读取当前页」。');
      busy=false;$('bulkProgress').hidden=true;$('readSource').textContent='读取当前页';render();return;
    }
-   const merge=mergeSnapshot(s);Object.assign(readProgress,{rows:merge.total,total:merge.total,page:1,pages:1,percent:100,note:'仅当前页'});drawReadProgress();$('bulkCount').textContent='已查询 '+merge.total+' 条 · 当前页进度 100%（仅本页）';$('bulkBar').max=100;$('bulkBar').value=100;render();if(kind()==='flow'&&!s.rows.length)toast(merge.kept?'原站「'+flowTab+'」这次读到 0 行，可能还没加载出来，保留了上次的列表；请再点一次读取。':'原站「'+flowTab+'」现在没有单（已等原站加载 8 秒确认）。如果原站上明明有，请再点一次读取。',8000);else toast('原站当前页读取完成：'+refreshNote(merge)+'。');}
+   const merge=mergeSnapshot(s);Object.assign(readProgress,{rows:merge.total,total:merge.total,page:1,pages:1,percent:100,note:'仅当前页'});drawReadProgress();$('bulkCount').textContent='已查询 '+merge.total+' 条 · 当前页进度 100%（仅本页）';$('bulkBar').max=100;$('bulkBar').value=100;render();toast('原站当前页读取完成：'+refreshNote(merge)+'。');}
  catch(e){lastReadError=e.message;$('connection').textContent='读取失败：'+e.message+' 现有列表未更新，请勿把旧列表当作最新结果。';readProgress.note='读取失败：'+e.message;drawReadProgress();$('bulkCount').textContent='已查询 0 条 · 本次读取未完成';$('bulkBar').max=100;$('bulkBar').value=0;toast(e.message);}
  finally{busy=false;$('bulkProgress').hidden=true;$('readSource').textContent='读取当前页';render();}
 }
 function render(listOnly=false){
- const flow=currentView==='flow';
  if(!listOnly){
  const currentDirection=$('direction').value;
  document.querySelectorAll('[data-sort]').forEach(b=>{const active=b.dataset.sort===sortColumn;b.textContent=({time:'快件 / 下单时间',sender:'寄件人',receiver:'收件人'})[b.dataset.sort]+' '+(active?(sortDescending?'↓':'↑'):'↕');b.closest('th').setAttribute('aria-sort',active?(sortDescending?'descending':'ascending'):'none');});
@@ -187,14 +192,13 @@ function render(listOnly=false){
  $('direction').value=currentDirection;
  $('clearFilters').classList.toggle('filters-active',!!($('search').value||$('orderDay').value||$('direction').value!=='all'||$('identity').value!=='all'||$('region').value!=='all'||sortColumn));
  $('region').hidden=campus!=='良乡';
- $('flowTools').hidden=!flow;$('overview').hidden=flow;$('listTitle').hidden=!flow;$('exportExcel').hidden=flow;
+ $('listTitle').hidden=true;
  }
- const matching=filtered(),localPages=Math.max(1,Math.ceil(matching.length/LOCAL_PAGE_SIZE));localPage=Math.min(localPage,localPages);const visible=matching.slice((localPage-1)*LOCAL_PAGE_SIZE,localPage*LOCAL_PAGE_SIZE),eligible=visible.filter(o=>!o.duplicateOrder),ids=new Set((flow?matching:[...orders(),...todoRows()]).filter(o=>!o.duplicateOrder).map(o=>o.id));selected=new Set([...selected].filter(id=>ids.has(id)));
+ const matching=filtered(),localPages=Math.max(1,Math.ceil(matching.length/LOCAL_PAGE_SIZE));localPage=Math.min(localPage,localPages);const visible=matching.slice((localPage-1)*LOCAL_PAGE_SIZE,localPage*LOCAL_PAGE_SIZE),eligible=visible.filter(o=>!o.duplicateOrder),ids=new Set([...orders(),...todoRows()].filter(o=>!o.duplicateOrder).map(o=>o.id));selected=new Set([...selected].filter(id=>ids.has(id)));
  const s=snapshots[kind()];
  $('scopeFooter').textContent='原站数据 · '+(s?.bulk?(s.complete?'所有页面读取批次':'尚未读完的批次'):'当前原站页')+' · 收件人学号/工号原站未提供';
- if(currentView==='flow'&&s)$('scopeFooter').textContent='流程数据 · 已读取 '+s.rows.length+' 条'+(s.limited?'（前 '+s.pagesRead+' 页）':'');
  const duplicateRows=orders().filter(o=>o.duplicateOrder).length,duplicateIds=new Set(orders().filter(o=>o.duplicateOrder).map(o=>o.id)).size;
- $('prevPage').hidden=flow||!!s?.bulk;$('nextPage').hidden=flow||!!s?.bulk;$('sourcePage').hidden=flow||!!s?.bulk;
+ $('prevPage').hidden=!!s?.bulk;$('nextPage').hidden=!!s?.bulk;$('sourcePage').hidden=!!s?.bulk;
  $('readSource').disabled=busy;$('readRecent').disabled=busy;$('readAll').disabled=busy;
  $('localPrev').disabled=localPage<=1||busy;$('localNext').disabled=localPage>=localPages||busy;
  $('localPageLabel').textContent='本地 '+localPage+' / '+localPages+' 页';
@@ -204,17 +208,13 @@ function render(listOnly=false){
  const connectionDetail=s?`${s.bulk?(s.complete?'近一个月全部页面读取完成':'读取未完成，以下仅为已读部分'):'原站当前页'}：本次读到 ${s.fetched??s.rows.length} 行 / 原站范围 ${s.total??'未识别'} 行。${s.bulk?'已读 '+s.pagesRead+' / '+s.pageCount+' 页。':''}${duplicateIds?'有 '+duplicateIds+' 个重复单号，涉及 '+duplicateRows+' 行，全部保留并禁止修改。':''}读取时间 ${formatTime(new Date(s.readAt))}（北京时间）。${s.kind==='query'&&Array.isArray(s.rows)?''+(()=>{const all=records.query.length,got=records.query.filter(o=>o.timeSource).length;return '下单时分：'+got+'/'+all+' 行已有时分'+(Number(s.timeHits)?'（其中原站表格 '+s.timeHits+' 行）':'')+(got<all?'；本校区发出的缺时分单，会在「近一个月 / 自定义时段」读取时自动到已办补上':'')+'。';})():''}${s.bulk?(s.dateRange?'下单时间 '+s.dateRange.from+' 至 '+s.dateRange.to+'。分批读取期间数据可能更新。':'分批读取期间数据可能更新；可重新读取刷新。'):'当前仅本页；一键读取近一个月可自动读取该时段所有状态、所有页面。'}`:'尚未读取。可读取当前页，或一键读取近一个月所有状态与页面。';
  $('connection').title=lastReadError||connectionDetail;
  $('connection').textContent=lastReadError?('读取未完成：'+(s?.bulk&&!s.complete?'仅已读 '+(s.fetched??s.rows.length)+'/'+(s.total??'—')+' 行 · ':'')+lastReadError):s?`${s.bulk?(s.complete?'近一个月读取完成':'未读完，仅显示已读部分'):'当前页读取完成'} · ${s.bulk?(s.fetched??s.rows.length)+'/'+(s.total??'—')+' 行 · '+s.pagesRead+'/'+s.pageCount+' 页':'本页 '+(s.fetched??s.rows.length)+' 行（原站共 '+(s.total??'—')+'）'}${(s.localCount??s.rows.length)!==(s.fetched??s.rows.length)?' · 本地共 '+s.localCount+' 条':''} · ${formatTime(new Date(s.readAt))}${s.dateRange?' · '+s.dateRange.from+' 至 '+s.dateRange.to:''}${duplicateIds?' · '+duplicateIds+' 个重复单号（禁改）':''}`:'尚未读取';
- if(currentView==='flow'&&!lastReadError&&s)$('connection').textContent='流程已读取 '+s.rows.length+' 条'+(s.limited?'（前 '+s.pagesRead+' 页，可继续读取）':'');
  if(!listOnly){
  $('overview').innerHTML=(()=>{const n=todoRows().length,on=activeColumns.has('todo');return `<button aria-pressed="${on}" class="status-tab todo-tab ${n?'has-todo':''} ${on?'active':''}" data-column="todo" title="本窗口校区发出、等待审批的新单（原站【流程】→ 待办）；审批通过后才进快件查询"><span>待办</span><b>${n}</b></button>`;})()+CampusPerspective.columns(campus).map(c=>`<button aria-pressed="${activeColumns.has(c.key)}" class="status-tab ${activeColumns.has(c.key)?'active':''}" data-column="${c.key}"><span>${E(c.label)}</span><b>${orders().filter(o=>CampusPerspective.matchesColumn(o,campus,c,mappings)).length}</b></button>`).join('');
- $('flowTabs').innerHTML=['待办','已办'].map(t=>`<button class="button ${flowTab===t?'primary':''}" data-flow="${t}">${t}</button>`).join('')+(flowTab==='已办'?`<button class="button flow-sync-tab" data-sync="1">实际状态回查</button>`:'');
- $('personTabs').innerHTML=['all','老师','学生','京工飞鸿','身份待确认','疑似代老师下单'].map(t=>`<button class="button ${$('identity').value===t?'primary':''}" data-person="${t}">${t==='all'?'全部下单':t==='疑似代老师下单'?t:t+'下单'}</button>`).join('');
- $('regionTabs').hidden=!['老师','疑似代老师下单'].includes($('identity').value)||campus!=='良乡';$('regionTabs').innerHTML=['all','北校区','东校区','南校区','东南校区','区域待分配'].map(t=>`<button class="button" data-region="${t}">${t==='all'?'全部区域':t}</button>`).join('');
- $('listTitle').textContent=flow?campus+'流程办理 · '+flowTab:(activeColumn==='todo'?'待办（等审批）':(CampusPerspective.columns(campus).find(c=>c.key===activeColumn)||{}).label||'');
+ $('listTitle').textContent=(activeColumn==='todo'?'待办（等审批）':(CampusPerspective.columns(campus).find(c=>c.key===activeColumn)||{}).label||'');
  }
- const rowMarkup=visible.map((o,idx)=>`<tr class="${selected.has(o.id)?'row-selected':''}"><td class="select-cell"><input type="checkbox" data-select="${E(o.id)}" ${o.duplicateOrder?'disabled':''} ${selected.has(o.id)?'checked':''} aria-label="选择 ${E(o.id)}"></td><td class="sequence-cell">${E(seqMode==='local'?(idx+1):(o.sourceSequence??o.seq??''))}</td><td><b>${E(o.id)}</b>${o.duplicateOrder?`<small class="duplicate-warning">原站重复单号 ×${o.duplicateCount}${o.duplicateConflict?' · 信息有冲突':''}（禁改）</small>`:''}<small>${E(FeiHong.orderTime(o.time))}<br>${E(o.item)}</small></td><td>${E(o.sender)} ${personBadge(o)}<small>${E(o.personId)}<br>${E(o.phone)}</small></td><td>${E(o.fromCampus)} · ${E(o.building)} ${E(o.room)}${(()=>{const r=region(o,mappings);if(!r||r==='—')return '';return '<span class="person-tag region-tag '+({'北校区':'north','东校区':'east','南校区':'south','东南校区':'southeast','区域待分配':'pending'}[r]||'other')+'">'+E(r)+'</span>';})()}<small>↓ ${E(o.toCampus)} · ${E(o.destination)}</small></td><td>${E(o.receiver)}<small>${E(o.receiverPhone)}</small></td><td>${!flow&&o.flow==='待办'?'<span class="status todo-status">待办</span><small>等审批，通过后进快件查询</small>':`<span class="status s${statuses.indexOf(o.status)}">${E(o.status)}</span><small>${flow?'流程：'+E(o.workflowState||o.flow):''}${o.statusSource==='write'?(flow?'<br>':'')+'工作台已改，待重新读取确认':''}</small>`}</td><td>${!flow&&o.flow==='待办'?`<div class="row-actions todo-actions"><button class="todo-approve" data-approve="${E(o.id)}">通过</button><button class="todo-reject" data-reject="${E(o.id)}">退回</button><button data-print="${E(o.id)}" data-flow="待办">打印申请单</button></div>`:`<div class="row-actions"><button data-print="${E(o.id)}" data-flow="${E(o.flow||'')}">打印申请单</button><button data-change="${E(o.id)}" ${(o.duplicateOrder||o.flow==='待办')?'disabled title="待办单需先在原站“批量处理→通过”，变成已办后才能改物流状态"':''}>改物流状态</button><button data-detail="${E(o.recordKey)}">详情</button></div>`}</td></tr>`).join('')||emptyRow();
+ const rowMarkup=visible.map((o,idx)=>`<tr class="${selected.has(o.id)?'row-selected':''}"><td class="select-cell"><input type="checkbox" data-select="${E(o.id)}" ${o.duplicateOrder?'disabled':''} ${selected.has(o.id)?'checked':''} aria-label="选择 ${E(o.id)}"></td><td class="sequence-cell">${E(seqMode==='local'?(idx+1):(o.sourceSequence??o.seq??''))}</td><td><b>${E(o.id)}</b>${o.duplicateOrder?`<small class="duplicate-warning">原站重复单号 ×${o.duplicateCount}${o.duplicateConflict?' · 信息有冲突':''}（禁改）</small>`:''}<small>${E(FeiHong.orderTime(o.time))}<br>${E(o.item)}</small></td><td>${E(o.sender)} ${personBadge(o)}<small>${E(o.personId)}<br>${E(o.phone)}</small></td><td>${E(o.fromCampus)} · ${E(o.building)} ${E(o.room)}${(()=>{const r=region(o,mappings);if(!r||r==='—')return '';return '<span class="person-tag region-tag '+({'北校区':'north','东校区':'east','南校区':'south','东南校区':'southeast','区域待分配':'pending'}[r]||'other')+'">'+E(r)+'</span>';})()}<small>↓ ${E(o.toCampus)} · ${E(o.destination)}</small></td><td>${E(o.receiver)}<small>${E(o.receiverPhone)}</small></td><td>${o.flow==='待办'?'<span class="status todo-status">待办</span><small>等审批，通过后进快件查询</small>':`<span class="status s${statuses.indexOf(o.status)}">${E(o.status)}</span><small>${o.statusSource==='form'?'已用原站调整单核对（'+E(o.checkedAt||'')+'）':''}${o.statusSource==='write'?(freshWrite(o)?'工作台已改；原站快件查询约 1 分钟后才更新':'工作台已改，待重新读取确认'):''}</small>`}</td><td>${o.flow==='待办'?`<div class="row-actions todo-actions"><button class="todo-approve" data-approve="${E(o.id)}">通过</button><button class="todo-collect" data-collect="${E(o.id)}" title="通过后接着把物流状态改为「已揽件」">通过并揽件</button><button class="todo-reject" data-reject="${E(o.id)}">退回</button><button data-print="${E(o.id)}" data-flow="待办">打印申请单</button></div>`:`<div class="row-actions"><button data-print="${E(o.id)}" data-flow="${E(o.flow||'')}">打印申请单</button><button data-change="${E(o.id)}" ${(o.duplicateOrder||o.flow==='待办')?'disabled title="待办单需先在原站“批量处理→通过”，变成已办后才能改物流状态"':''}>改物流状态</button><button data-detail="${E(o.recordKey)}">详情</button>${['write','approve'].includes(o.statusSource)?`<button class="verify-source" data-verify="${E(o.id)}" title="打开原站物流状态调整单，读这一单的实时状态">核对原站</button>`:''}</div>`}</td></tr>`).join('')||emptyRow();
  $('rows').innerHTML=rowMarkup.replace(/<td([^>]*)>/g,'<td$1><div class="cell-content">').replace(/<\/td>/g,'</div></td>');
- $('resultCount').textContent=`${snapshots[kind()]?.bulk&&!snapshots[kind()].complete?'未读完 · 仅已读取部分；':''}本页 ${visible.length} 行 · 匹配 ${matching.length} / 已读取 ${orders().length} 行`;$('selectedCount').textContent=selected.size;{const shown=new Set(filtered().map(o=>o.id)),away=[...selected].filter(id=>!shown.has(id)).length,h=$('selectedHidden');if(h){h.hidden=!away;h.textContent=away?'（其中 '+away+' 件在其他标签里）':'';}}const selKinds=selectionKinds();{const m=selKinds.mixed;$('batchApprove').hidden=$('batchReject').hidden=!selKinds.todo;$('batchChange').hidden=$('exportPickup').hidden=!!selKinds.todo&&!m;for(const id of ['batchApprove','batchReject','exportPickup'])$(id).disabled=busy||m;const mx=$('selectionMixed');if(mx)mx.hidden=!m;}const showBar=['orders','flow'].includes(currentView)&&selected.size>0;const sb=$('selectionBar');if(sb)sb.hidden=!showBar;if(document.body&&document.body.classList)document.body.classList.toggle('has-selection-bar',showBar);$('batchChange').disabled=!selected.size||busy||selKinds.mixed;$('batchChange').textContent='批量改状态';$('selectAll').disabled=eligible.length===0;$('selectAll').checked=eligible.length>0&&eligible.every(o=>selected.has(o.id));$('selectAll').indeterminate=eligible.some(o=>selected.has(o.id))&&!eligible.every(o=>selected.has(o.id));
+ $('resultCount').textContent=`${snapshots[kind()]?.bulk&&!snapshots[kind()].complete?'未读完 · 仅已读取部分；':''}本页 ${visible.length} 行 · 匹配 ${matching.length} / 已读取 ${orders().length} 行`;$('selectedCount').textContent=selected.size;{const shown=new Set(filtered().map(o=>o.id)),away=[...selected].filter(id=>!shown.has(id)).length,h=$('selectedHidden');if(h){h.hidden=!away;h.textContent=away?'（其中 '+away+' 件在其他标签里）':'';}}const selKinds=selectionKinds();{const m=selKinds.mixed;$('batchApprove').hidden=$('batchReject').hidden=$('batchApproveCollect').hidden=!selKinds.todo;$('batchChange').hidden=!!selKinds.todo&&!m;$('exportPickup').hidden=false;for(const id of ['batchApprove','batchReject','batchApproveCollect'])$(id).disabled=busy||m;$('exportPickup').disabled=busy;const mx=$('selectionMixed');if(mx)mx.hidden=!m;}const showBar=currentView==='orders'&&selected.size>0;const sb=$('selectionBar');if(sb)sb.hidden=!showBar;if(document.body&&document.body.classList)document.body.classList.toggle('has-selection-bar',showBar);$('batchChange').disabled=!selected.size||busy||selKinds.mixed;$('batchChange').textContent='批量改状态';$('selectAll').disabled=eligible.length===0;$('selectAll').checked=eligible.length>0&&eligible.every(o=>selected.has(o.id));$('selectAll').indeterminate=eligible.some(o=>selected.has(o.id))&&!eligible.every(o=>selected.has(o.id));
  if(!listOnly)document.dispatchEvent(new Event('feihong-layout')); 
 }
 function emptyRow(){
@@ -223,8 +223,8 @@ function emptyRow(){
  if(region!=='all')return '<tr><td colspan="8" class="empty">寄件区域按「楼宇 → 区域」对照表筛选：'+(count?('已配置 '+count+' 个楼宇，但该区域目前没有分配楼宇'):'尚未配置任何楼宇')+'。请到「楼宇与区域」配置后再筛。</td></tr>';
  return '<tr><td colspan="8" class="empty">暂无已读取的匹配快件。请先读取原站对应列表。</td></tr>';
 }
-function view(v){try{viewScroll[currentView]=window.scrollY||document.documentElement.scrollTop||0;}catch{}const sub=document.querySelector('.header-subtitle');if(sub)sub.hidden=false;const HINTS={flow:'待办/已办流程读取与批量通过、退回。',orders:'查询、审批待办、改状态、导出清单，在这里一次完成。',settings:'维护寄件楼宇 → 校区区域对照；只影响工作台筛选，不改原站。',history:'本地保存最近一个月的改动记录；可核对原站状态或改回。',tips:'值班注意事项、主要功能、改状态要点和常见问题。'};const hintEl=document.getElementById('pageHint');if(hintEl)hintEl.textContent=HINTS[v]||'';const connEl=document.getElementById('connection');if(connEl)connEl.hidden=!['orders','flow'].includes(v);const bar=$('selectionBar');if(bar)bar.hidden=true;if(document.body&&document.body.classList)document.body.classList.remove('has-selection-bar');if(!busy)$('bulkProgress').hidden=true;currentView=v;localPage=1;selected.clear();activeColumn='all';activeColumns=new Set(['all']);$('search').value='';for(const id of ['direction','identity','region'])$(id).value='all';document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));$('settings').hidden=v!=='settings';$('history').hidden=v!=='history';$('tips').hidden=v!=='tips';$('work').hidden=!['orders','flow'].includes(v);const work=['orders','flow'].includes(v),query=v==='orders';$('readSource').hidden=!work;$('readFlows').hidden=true;$('diagnose').hidden=v!=='flow';$('readSource').textContent='读取当前页';$('flowPagesWrap').hidden=v!=='flow';$('readRecent').hidden=v==='flow'||!work;$('readAll').hidden=v==='flow'||!work;document.querySelector('.read-range').hidden=v==='flow'||!work;if($('statusRow'))$('statusRow').hidden=(v==='flow');$('pageTitle').textContent={flow:'流程办理',orders:'快件查询及状态调整',settings:'楼宇与区域',history:'状态修改历史',tips:'重要提示'}[v];if(v==='settings')renderMappings();else if(v==='history')renderHistory();else render();try{const y=viewScroll[v]||0;const go=()=>{try{window.scrollTo(0,y);}catch{}};if(typeof requestAnimationFrame==='function')requestAnimationFrame(go);else setTimeout(go,0);}catch{}}
-function openChange(ids){pending=orders().filter(o=>ids.includes(o.id)&&!o.duplicateOrder&&(currentView!=='flow'||o.flow===flowTab));if(!pending.length)return;
+function view(v){try{viewScroll[currentView]=window.scrollY||document.documentElement.scrollTop||0;}catch{}const sub=document.querySelector('.header-subtitle');if(sub)sub.hidden=false;const HINTS={orders:'查询、审批待办、改状态、导出清单，在这里一次完成。',settings:'维护寄件楼宇 → 校区区域对照；只影响工作台筛选，不改原站。',history:'本地保存最近一个月的改动记录；可核对原站状态或改回。',tips:'值班注意事项、主要功能、改状态要点和常见问题。'};const hintEl=document.getElementById('pageHint');if(hintEl)hintEl.textContent=HINTS[v]||'';const connEl=document.getElementById('connection');if(connEl)connEl.hidden=v!=='orders';const bar=$('selectionBar');if(bar)bar.hidden=true;if(document.body&&document.body.classList)document.body.classList.remove('has-selection-bar');if(!busy)$('bulkProgress').hidden=true;currentView=v;localPage=1;selected.clear();activeColumn='all';activeColumns=new Set(['all']);$('search').value='';for(const id of ['direction','identity','region'])$(id).value='all';document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));$('settings').hidden=v!=='settings';$('history').hidden=v!=='history';$('tips').hidden=v!=='tips';const work=v==='orders';$('work').hidden=!work;$('readSource').hidden=!work;$('diagnose').hidden=v!=='tips';$('readSource').textContent='读取当前页';$('readRecent').hidden=!work;$('readAll').hidden=!work;document.querySelector('.read-range').hidden=!work;$('pageTitle').textContent={orders:'快件查询及状态调整',settings:'楼宇与区域',history:'状态修改历史',tips:'重要提示'}[v];if(v==='settings')renderMappings();else if(v==='history')renderHistory();else render();try{const y=viewScroll[v]||0;const go=()=>{try{window.scrollTo(0,y);}catch{}};if(typeof requestAnimationFrame==='function')requestAnimationFrame(go);else setTimeout(go,0);}catch{}}
+function openChange(ids){pending=orders().filter(o=>ids.includes(o.id)&&!o.duplicateOrder);if(!pending.length)return;
  const pendingFlow=pending.filter(o=>o.flow==='待办');
  if(pendingFlow.length){toast('选中的 '+pendingFlow.length+' 单还在“待办”：请先在「待办」标签里通过，下次读取后它们出现在快件查询里，才能改物流状态。');return;}writePhase='idle';changeCancelled=false;writeStarted=performance.now();if(!stageTimer)stageTimer=setInterval(renderStage,500);setStage('尚未提交，可随时取消。');$('cancelChange').textContent='取消';$('cancelChange').disabled=false;$('closeChange').disabled=false;$('changeSummary').innerHTML=pending.map(o=>'<div class="cs-row" data-row="'+E(o.id)+'">'+E(o.id)+' · '+E(o.sender)+' → '+E(o.receiver)+' · '+E(o.status)+'<span class="cs-state" data-state="'+E(o.id)+'">待处理</span></div>').join('');const pick=$('targetStatus');pick.dataset.value='';pick.dataset.selected='0';pick.style.setProperty('--i','0');pick.querySelectorAll('input[type=radio]').forEach(r=>{r.checked=false;});$('changeReason').value='';$('changeForm').querySelector('button[type="submit"]').disabled=!FeiHongWritePolicy.allowed(pending);$('batchCount').textContent=pending.length;$('changeDialog').showModal();}
 async function submit(e){
@@ -408,50 +408,7 @@ for(const id of ['search','orderDay']){
  input.addEventListener('input',e=>{if(composing||e.isComposing)return;clearTimeout(filterTimer);filterTimer=setTimeout(applyInputFilter,60);});
  input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!composing)applyInputFilter();});
 }
-
 document.querySelector('#parcelTable thead').addEventListener('click',e=>{const b=e.target.closest('[data-sort]');if(!b)return;sortDescending=sortColumn===b.dataset.sort?!sortDescending:false;sortColumn=b.dataset.sort;localPage=1;render();});
-// 「读取前 N 页」的进度按本次要读的量算：min(原站总条数, N 页 × 每页条数)，
-// 而不是原站全部条数（已办有几万条，按全部算会一直显示 0%）
-function flowProgress(p){
- const pageCap=p.limited&&p.pageSize?p.pages*p.pageSize:null;
- const target=Number.isInteger(p.total)?(pageCap?Math.min(p.total,pageCap):p.total):pageCap;
- const pagesTarget=p.limited&&p.pageSize&&Number.isInteger(p.total)?Math.max(1,Math.min(p.pages,Math.ceil(p.total/p.pageSize))):p.pages;
- const percent=target?Math.min(99,Math.floor(p.rowsRead/target*100)):p.pages?Math.min(99,Math.floor(p.page/p.pages*100)):0;
- return {target,pagesTarget,percent};
-}
-async function readFlows(pages=5){
- if(busy)return;try{await requireComponent();}catch(err){toast(err.message,8000);return;}busy=true;bulkCancelled=false;lastReadError='';localPage=1;selected.clear();
- const started=performance.now();readProgress={rows:0,total:null,page:0,pages:null,percent:null,started,note:'读取'+flowTab};
- $('bulkProgress').hidden=false;$('bulkBar').hidden=false;$('cancelBulk').textContent='停止读取';$('cancelBulk').disabled=false;$('bulkBar').removeAttribute('value');$('readFlows').textContent='正在读取…';drawReadProgress();render();
- const timer=setInterval(drawReadProgress,100);
- const tally=tab=>orders().filter(o=>o.flow===tab).length;
- try{
-  await portalFront(true);
-  const parts=await FeiHongBulk.scanFlows({pages,tabs:[flowTab],request,isCancelled:()=>bulkCancelled,onProgress:p=>{
-   if(p.phase==='switch'){$('bulkText').textContent='正在切换到“'+p.tab+'”…';readProgress.note=p.tab;drawReadProgress();return;}
-   const {target,pagesTarget,percent}=flowProgress(p);
-   $('bulkText').textContent='正在读取“'+p.tab+'”：已取 '+p.rowsRead+' 条 · 第 '+p.page+' / '+pagesTarget+' 页';
-   Object.assign(readProgress,{rows:p.rowsRead,total:target??p.total,page:p.page,pages:pagesTarget,percent,note:p.tab});
-   drawReadProgress();$('bulkBar').max=100;$('bulkBar').value=percent;
-  }});
-  const fresh=parts.flatMap(p=>SourceMapping.normalize(p));
-  // v1.0.22：用本次读到的“前 N 页”刷新这一分类；0 行且没等过加载确认时保留旧列表
-  const agg=mergeParsed(fresh,'flow',flowTab,{keepOld:!fresh.length&&!(parts[0]&&parts[0].emptyConfirmed)});
-  // v0.9.206：原站把“已办”的状态一律写成订单申请，必须回「快件查询」核对真实状态
-
-  snapshots.flow={kind:'flow',bulk:true,complete:false,limited:true,page:1,pageSize:null,total:records.flow.length,rows:parts.flatMap(p=>p.rows),rowIds:[],headers:[],readAt:new Date().toISOString(),pagesRead:parts.reduce((n,p)=>n+p.pagesRead,0),pageCount:parts.reduce((n,p)=>n+p.pageCount,0),scope:'流程（前 '+pages+' 页）',mergeAdded:agg.added,mergeUpdated:agg.updated};
-  readProgress.percent=100;readProgress.rows=records.flow.length;readProgress.total=records.flow.length;$('bulkBar').value=100;
-  try{await request({type:'flowFirstPage'});}catch{}
- const note=refreshNote({...agg,first:agg.oldCount===0,total:agg.rows.length});
- $('bulkText').textContent='已读取“'+flowTab+'”前 '+pages+' 页：'+note;
-  $('bulkCount').textContent='待办 '+tally('待办')+' 条 · 已办 '+tally('已办')+' 条';
-  toast('已读取“'+flowTab+'”前 '+pages+' 页：'+note+'，用时 '+((performance.now()-started)/1000).toFixed(1)+' 秒。');refreshNotices();
- }catch(e){
-  if(e.partial&&e.partial.length){const agg=mergeParsed(e.partial.flatMap(p=>SourceMapping.normalize(p)),'flow',flowTab);snapshots.flow={kind:'flow',bulk:true,complete:false,limited:true,page:1,total:records.flow.length,pageSize:null,rows:e.partial.flatMap(p=>p.rows),rowIds:[],headers:[],readAt:new Date().toISOString(),pagesRead:e.partial.reduce((n,p)=>n+p.pagesRead,0),pageCount:e.partial.reduce((n,p)=>n+p.pageCount,0),scope:'流程（未读完）',mergeAdded:agg.added,mergeUpdated:agg.updated};}
-  lastReadError=e.message;$('bulkText').textContent=e.message;$('bulkCount').textContent='流程读取未完成';
-  toast(e.message);
- }finally{badge('');await portalFront(false);clearInterval(timer);$('bulkElapsed').textContent='耗时 '+((performance.now()-started)/1000).toFixed(1)+' 秒';busy=false;$('bulkProgress').hidden=true;$('readFlows').textContent='读取全部流程';render();}
-}
 let noticeCache=[];
 function renderNotices(list){
  noticeCache=list||[];
@@ -478,13 +435,10 @@ function focusOrder(id){
  if(!inQuery&&!inFlow){toast('该单还没有读取，请先读取对应列表后再查看。');return false;}
  // v1.0.33：待办已合并进快件查询页的「待办」标签
  const todo=!inQuery&&todoRows().some(o=>o.id===id);
- const target=inQuery||todo?'orders':'flow';
- if(currentView!==target)view(target);
+ if(!inQuery&&!todo){toast('这一单不在本窗口的待办和快件查询里，请到原站查看。');return false;}
+ if(currentView!=='orders')view('orders');
  if(todo){activeColumns=new Set(['todo']);activeColumn='todo';}
- if(target==='flow'){
-  const rec=[...(records.flow||[])].find(o=>o.id===id);
-  if(rec&&rec.flow){flowTab=rec.flow;document.querySelectorAll('#flowTabs [data-flow]').forEach(b=>b.classList.toggle('primary',b.dataset.flow===flowTab));}
- }
+ else{activeColumns=new Set(['all']);activeColumn='all';} // 停在「待办」标签时也要能看到快件查询里的这一单
  $('search').value=id;
  applyInputFilter();
  const box=document.querySelector('#rows [data-select="'+id+'"]');
@@ -559,46 +513,7 @@ $('copyBatchRecords').onclick=async()=>{
 // 导出跟随当前筛选（日期段、搜索、只看异常）；有勾选时只导出勾选的
 $('exportHistory').onclick=()=>{const shown=historyDisplayRows(),picked=shown.filter(h=>historyPicked.has(h.iso)),rows=picked.length?picked:shown;if(!rows.length){toast('当前列表没有可导出的记录。');return;}const all=records.query.concat(records.flow),body=FeiHongAudit.exportRows(rows,id=>all.find(x=>x.id===id));const blob=new Blob([createSimpleWorkbook(body,'状态修改历史')],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='飞鸿状态修改历史-'+Date.now()+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('已导出 '+rows.length+' 条历史记录（'+(picked.length?'仅勾选的记录':'当前筛选结果')+'）。');};
 $('readSource').onclick=read;
-$('flowPages').onclick=e=>e.stopPropagation();
-$('flowPages').onkeydown=e=>e.stopPropagation();
-$('flowPages').oninput=()=>{const v=parseInt($('flowPages').value||'5',10)||5;if(v<1)$('flowPages').value=1;if(v>50)$('flowPages').value=50;};
-// v0.9.200：读取日期段入口已隐藏（原站查询区操作不稳定），保留后台命令以备恢复
-$('readFlowPages').onclick=()=>{if(busy)return;const n=Math.max(1,Math.min(50,parseInt($('flowPages').value||'5',10)||5));$('flowPages').value=n;toast('将读取“'+flowTab+'”：扩展会自动把原站切到该分类。');readFlows(n);};
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('[data-view]');if(b&&!busy)view(b.dataset.view);};
-async function runSyncFlowStatus(){
- if(busy||statusBusy)return;
- if(flowTab!=='已办'){toast('“实际状态回查”只在「已办」页可用；待办状态原站是准确的，不需要回查。');return;}
- const rows=records.flow.filter(o=>o.flow==='已办');
- const ids=[...new Set(rows.map(o=>o.id).filter(id=>/^JGKD\d+$/.test(id)))];
- if(!ids.length){toast('已办列表还没有数据，请先在「已办」里读取流程。');return;}
- busy=true;bulkCancelled=false;lastReadError='';
- $('bulkProgress').hidden=false;$('bulkBar').hidden=false;$('cancelBulk').textContent='停止读取';$('cancelBulk').disabled=false;$('bulkBar').max=ids.length;$('bulkBar').value=0;
- $('bulkText').textContent='正在到「快件查询」回查实际状态 0/'+ids.length+'…';$('bulkCount').textContent='已回查 0/'+ids.length+' 单';drawReadProgress();
- try{
-  // v1.0.17：按 200 个一批发（后台一次最多 300 个），超过的不再被悄悄丢掉
-  const got={},fail=[];
-  await portalFront(true);
-  for(let i=0;i<ids.length;i+=200){
-   const part=ids.slice(i,i+200);
-   if(bulkCancelled){for(const id of ids.slice(i))fail.push({id,reason:'已停止（手动取消）'});break;}
-   const synced=await request({type:'syncFlowStatus',ids:part,offset:i,grand:ids.length});
-   Object.assign(got,(synced&&synced.statuses)||{});
-   if(synced&&Array.isArray(synced.failures))fail.push(...synced.failures);
-  }
-  // 返回里既没状态也没进失败清单的单号，同样记为没查到
-  for(const id of ids)if(!got[id]&&!fail.some(f=>f.id===id))fail.push({id,reason:'后台未返回'});
-  let n=0;
-  records.flow=records.flow.map(o=>o.flow==='已办'&&got[o.id]?(n++,{...o,status:got[o.id],statusSource:'query'}):o);
-  $('bulkBar').value=ids.length;
-  const failIds=fail.map(f=>f.id);
-  $('bulkText').textContent='实际状态回查完成：'+n+'/'+ids.length+' 单'+(failIds.length?'；没查到：'+failIds.slice(0,6).join('、')+(failIds.length>6?' 等':'')+'（可稍后再点一次）':'');
-  $('bulkCount').textContent='已回查 '+n+'/'+ids.length+' 单';
-  render();
-  toast(n?('已回查 '+n+'/'+ids.length+' 单实际状态'+(failIds.length?'，'+failIds.length+' 单没查到（'+failIds.slice(0,3).join('、')+(failIds.length>3?' 等':'')+'）':'')+'。'):'没有回查到状态，请确认原站「快件查询」能正常按单号查到。',failIds.length?12000:6000);
- }catch(err){toast('实际状态回查失败：'+err.message,10000);}
- finally{badge('');await portalFront(false);busy=false;$('cancelBulk').disabled=true;setTimeout(()=>{if(!busy)$('bulkProgress').hidden=true;},1500);}
-}
-$('flowTools').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.sync!==undefined){runSyncFlowStatus();return;}if(b.dataset.flow){flowTab=b.dataset.flow;toast('已切到“'+flowTab+'”分类，点右上「读取」只读这一类。');}if(b.dataset.person){$('identity').value=b.dataset.person;$('region').value='all';}if(b.dataset.region)$('region').value=b.dataset.region;render();};
 $('overview').onclick=e=>{const b=e.target.closest('[data-column]');if(b){{const k=b.dataset.column;activeColumns=k==='todo'?new Set(['todo']):activeColumns.has('todo')?new Set([k]):CampusPerspective.toggleColumns(activeColumns,k);}activeColumn=[...activeColumns][0];localPage=1;$('direction').value='all';render();}}; // v1.0.32：切换分类标签保留已勾选，可跨标签累加
 $('campusSwitch').onclick=e=>{const b=e.target.closest('[data-campus]');if(!b||busy||b.dataset.campus===campus)return;pendingCampus=b.dataset.campus;$('campusConfirmText').textContent='从'+campus+'窗口切换至'+pendingCampus+'窗口？';$('campusDialog').showModal();};
 $('confirmCampus').onclick=()=>{if(!pendingCampus||busy)return;campus=pendingCampus;pendingCampus=null;localPage=1;activeColumn='all';activeColumns=new Set(['all']);selected.clear();$('direction').value='all';$('region').value='all';save();$('campusDialog').close();render();};
@@ -608,6 +523,7 @@ for(const id of ['cancelCampus','closeCampus'])$(id).onclick=()=>{pendingCampus=
 const STANDARD_DONE='原站标准页面已打开：工作台、【流程】、快件查询、京工飞鸿两校快件系统';
 async function openStandardPages(){
  if(busy||standardBusy)return;
+ if(typeof statusBusy!=='undefined'&&statusBusy){toast('正在批量查看原站状态，请等它结束后再打开原站标准页面。');return;}
  standardBusy=true;const btn=$('openStandard'),label='打开原站标准页面';if(btn){btn.disabled=true;btn.textContent='正在打开…';}$('cancelBulk').disabled=true;
  $('bulkProgress').hidden=false;$('bulkBar').hidden=false;$('cancelBulk').textContent='停止读取';$('bulkBar').removeAttribute('value');$('bulkText').textContent='打开原站标准页面：检查原站标签';$('bulkCount').textContent='正在打开原站标准页面';lastReadError='';
  let ok=false;
@@ -647,26 +563,31 @@ $('rows').addEventListener('click',e=>{
  input.checked=!input.checked;
  input.dispatchEvent(new Event('change',{bubbles:true}));
 });
-$('selectAll').onchange=e=>{for(const o of filtered().slice((localPage-1)*LOCAL_PAGE_SIZE,localPage*LOCAL_PAGE_SIZE).filter(o=>!o.duplicateOrder)){if(e.target.checked)selected.add(o.id);else selected.delete(o.id);}render();};function selectionKinds(){const sel=[...selected];if(currentView==='flow')return {todo:flowTab==='待办'?sel.length:0,other:flowTab==='待办'?0:sel.length,mixed:false};const t=new Set(todoRows().map(o=>o.id)),todo=sel.filter(id=>t.has(id)).length,other=sel.length-todo;return {todo,other,mixed:todo>0&&other>0};}
-async function bulkApprove(action,only){
+$('selectAll').onchange=e=>{for(const o of filtered().slice((localPage-1)*LOCAL_PAGE_SIZE,localPage*LOCAL_PAGE_SIZE).filter(o=>!o.duplicateOrder)){if(e.target.checked)selected.add(o.id);else selected.delete(o.id);}render();};// 正在批量查看原站状态 / 打开原站标准页面时，不开始别的原站操作（否则「通过并揽件」会只通过、改状态被拦下）
+function portalInUse(){const what=statusBusy?'批量查看原站状态':standardBusy?'打开原站标准页面':'';if(what)toast('正在'+what+'，请等它结束后再操作。');return !!what;}
+function selectionKinds(){const sel=[...selected];const t=new Set(todoRows().map(o=>o.id)),todo=sel.filter(id=>t.has(id)).length,other=sel.length-todo;return {todo,other,mixed:todo>0&&other>0};}
+async function bulkApprove(action,only,{collect=false}={}){
  const t=new Set(todoRows().map(o=>o.id));
- const ids=only||(currentView==='flow'?[...selected]:[...selected].filter(id=>t.has(id)));
- if(!ids.length||busy)return;
- if(currentView!=='flow'&&selectionKinds().mixed&&!only){toast('勾选里既有待办、又有快件查询的单，请分开操作。');return;}
+ const ids=only||[...selected].filter(id=>t.has(id));
+ if(!ids.length||busy||portalInUse())return;
+ if(selectionKinds().mixed&&!only){toast('勾选里既有待办、又有快件查询的单，请分开操作。');return;}
  const label=action==='reject'?'退回':'通过';
- if(!confirm('将对'+(ids.length===1?'单号 '+ids[0]:'选中的 '+ids.length+' 单')+'执行「'+label+'」，确认继续？'))return;
+ if(!confirm('将对'+(ids.length===1?'单号 '+ids[0]:'选中的 '+ids.length+' 单')+'执行「'+label+'」'+(collect?'，通过后接着把它们的物流状态改为「已揽件」':'')+'，确认继续？'))return;
  if(busy)return;
  // v1.0.17：执行期间占住工作台，避免连点两次把同一批单发两次
- busy=true;render();
+ busy=true;bulkCancelled=false;render(); // 以前点过「停止读取」的标记不能留到这次（会让后面的待办刷新直接失败）
  try{
   const recOf=id=>todoRows().find(o=>o.id===id)||(records.flow||[]).find(o=>o.id===id)||{};
   const items=ids.map(id=>{const o=recOf(id);return {id,index:0,sender:o.sender||'',receiver:o.receiver||''};});
-  const r=await withPortalFront(()=>request({type:'bulkApprove',ids,items,action}));
-  toast('已在原站对 '+r.count+' 单执行「'+r.action+'」'+(r.confirmed?'（已确认）':'（未见确认弹窗）')+'，正在刷新待办…');
+  const before=ids.map(id=>({...recOf(id),id})); // collect 模式通过后要用这些信息去改状态（通过后它们就不在待办里了）
+  const r=await withPortalFront(()=>request({type:'bulkApprove',ids,items,action,allowMissing:collect}));
+  const skipped=(r.missing||[]).length;
+  toast(collect?((r.count?'已在原站通过 '+r.count+' 单':'')+(r.count&&skipped?'；':'')+(skipped?skipped+' 单在待办里查不到（应该已经通过）':'')+'，接着改为「已揽件」…'):('已在原站对 '+r.count+' 单执行「'+r.action+'」'+(r.confirmed?'（已确认）':'（未见确认弹窗）')+'，正在刷新待办…'));
   for(const id of ids)selected.delete(id);busy=false;render();
+  if(collect){await approveThenCollect(before,r.count>0);return;}
   // 刷新待办后核对：只看这次从原站读回来的待办（全部页），所选单号还在说明原站没有真正处理
   setTimeout(async()=>{if(busy)return;busy=true;render();let got=null;try{got=await readTodo({front:true});}finally{busy=false;render();}
-   if(!got){toast('已'+label+'，但刷新原站「待办」没有成功，请到原站核对这 '+ids.length+' 单。',20000);return;}
+   if(!got){toast('已'+label+'，但刷新原站「待办」没有成功（'+lastTodoError+'），请到原站核对这 '+ids.length+' 单。',20000);return;}
    const left=ids.filter(id=>got.has(id));
    toast(left.length?('注意：原站「待办」仍有 '+left.length+' 单：'+left.join('、')+'，请到原站核对是否已'+label+'。'):('已核对：所选 '+ids.length+' 单已不在原站「待办」。'+(action==='reject'?'':'通过的单在快件查询重新读取后出现。')),left.length?30000:8000);},900);
  }catch(err){toast('批量'+label+'失败：'+err.message);}
@@ -674,40 +595,44 @@ async function bulkApprove(action,only){
 }
 // v1.0.33：读取原站「待办」全部页（一般只有几页），刷新工作台的待办；返回本次读到的单号集合，失败返回 null（原因在 lastTodoError）
 let lastTodoError='';
-async function readTodo({front=false,onStage=null}={}){
+async function readTodo({front=false,onStage=null,pages=50}={}){
  const go=async()=>{
-  const parts=await FeiHongBulk.scanFlows({pages:50,tabs:['待办'],request,isCancelled:()=>bulkCancelled,onProgress:p=>{if(onStage&&p.phase!=='switch')onStage('正在读取原站「待办」：已取 '+p.rowsRead+' 条 · 第 '+p.page+' 页');}});
+  const parts=await FeiHongBulk.scanFlows({pages,tabs:['待办'],request,isCancelled:()=>bulkCancelled,onProgress:p=>{if(onStage&&p.phase!=='switch')onStage('正在读取原站「待办」：已取 '+p.rowsRead+' 条 · 第 '+p.page+' 页');}});
   const fresh=parts.flatMap(p=>SourceMapping.normalize(p));
   mergeParsed(fresh,'flow','待办',{keepOld:!fresh.length&&!(parts[0]&&parts[0].emptyConfirmed)});
   try{await request({type:'flowFirstPage'});}catch{}
-  return new Set(fresh.map(o=>o.id));
+  const got=new Set(fresh.map(o=>o.id)),total=parts[0]&&parts[0].total;
+  got.more=Number.isInteger(total)&&total>fresh.length?total-fresh.length:0;
+  return got;
  };
  try{lastTodoError='';return front?await withPortalFront(go):await go();}catch(e){lastTodoError=e.message;return null;}
 }
 // 「待办」标签下点「读取当前页」：读全部待办
 async function readTodoNow(){
- if(busy)return;try{await requireComponent();}catch(err){toast(err.message,8000);return;}
- busy=true;lastReadError='';$('bulkProgress').hidden=false;$('bulkBar').hidden=false;$('cancelBulk').textContent='停止读取';$('cancelBulk').disabled=false;$('bulkBar').removeAttribute('value');$('bulkText').textContent='正在读取原站「待办」…';$('bulkCount').textContent='';render();
+ if(busy||portalInUse())return;try{await requireComponent();}catch(err){toast(err.message,8000);return;}
+ busy=true;bulkCancelled=false;lastReadError='';$('bulkProgress').hidden=false;$('bulkBar').hidden=false;$('cancelBulk').textContent='停止读取';$('cancelBulk').disabled=false;$('bulkBar').removeAttribute('value');$('bulkText').textContent='正在读取原站「待办」…';$('bulkCount').textContent='';render();
  const t0=performance.now();let got=null;
- try{got=await readTodo({front:true,onStage:t=>{$('bulkText').textContent=t;}});}
+ try{got=await readTodo({front:true,pages:5,onStage:t=>{$('bulkText').textContent=t;}});}
  finally{busy=false;$('bulkProgress').hidden=true;render();}
- toast(got?('已读取原站「待办」：本窗口校区 '+todoRows().length+' 单，用时 '+((performance.now()-t0)/1000).toFixed(1)+' 秒。'):('读取「待办」失败：'+lastTodoError),got?6000:12000);
+ toast(got?('已读取原站「待办」：本窗口校区 '+todoRows().length+' 单，用时 '+((performance.now()-t0)/1000).toFixed(1)+' 秒。'+(got.more?'只读了前 5 页，原站还有 '+got.more+' 单没读；要全部读取请点「近一个月」或「自定义时段」。':'')):('读取「待办」失败：'+lastTodoError),got?6000:12000);
 }
 // v1.0.33：快件查询里还只有日期的单，到原站「已办」逐页找下单时分。已有时分的跳过；
 // 找齐、或整页都早于缺时分的最早那天、或翻满 maxPages 页就停。读完把原站【流程】切回「待办」。
 // v1.0.33：已办里只有本窗口校区发出的单；另一校区发出的单去已办找不到，不找。
 // 翻完仍没找到的单号记在本机（DONE_MISS_KEY），以后不再为它们翻已办。
-const DONE_MISS_KEY='feihong-done-time-miss-v1';
+const DONE_MISS_KEY='feihong-done-time-miss-v2';
 function loadDoneMiss(){try{const v=JSON.parse(localStorage.getItem(DONE_MISS_KEY)||'[]');return new Set(Array.isArray(v)?v.filter(x=>typeof x==='string'):[]);}catch{return new Set();}}
 function saveDoneMiss(set){try{localStorage.setItem(DONE_MISS_KEY,JSON.stringify([...set].slice(-5000)));}catch{}}
 async function fillTimesFromDone({onStage=()=>{},maxPages=10}={}){
  fillQueryTimes(records.query);
  const miss=loadDoneMiss();
- const missing=()=>records.query.filter(o=>!o.timeSource&&o.fromCampus===campus&&!miss.has(o.id)&&/^\d{4}-\d{2}-\d{2}$/.test(String(o.time||'').trim()));
+ // v1.0.43：下单超过一个月的单，翻 10 页已办也翻不到，不为它们翻
+ const since=FeiHongDates.recentMonth().from;
+ const missing=()=>records.query.filter(o=>!o.timeSource&&String(o.time||'').trim()>=since&&o.fromCampus===campus&&!miss.has(o.id)&&/^\d{4}-\d{2}-\d{2}$/.test(String(o.time||'').trim()));
  let need=missing();const before=need.length;
  if(!before)return {need:0,filled:0,pages:0};
  const oldest=need.map(o=>String(o.time).trim()).sort()[0];
- let page=0;
+ let page=0,complete=true;
  try{
   let s=await request({type:'flowFirst',flowTab:'已办'});
   for(;;){
@@ -719,10 +644,13 @@ async function fillTimesFromDone({onStage=()=>{},maxPages=10}={}){
    const days=list.map(o=>flowTimeText(o.time).slice(0,10)).filter(Boolean).sort();
    if(days.length&&days[days.length-1]<oldest)break;
    if(bulkCancelled)break;
-   try{s=await request({type:'flowNextPage',flowTab:'已办'});}catch{break;}
+   try{s=await request({type:'flowNextPage',flowTab:'已办'});}catch{complete=false;break;}
+   if(s.stale)complete=false;
    if(s.atEnd||s.stale)break;
   }
-  if(!bulkCancelled&&need.length){for(const o of need)miss.add(o.id);saveDoneMiss(miss);}
+  // v1.0.39：翻页出错 / 没翻动时不算找过；当天的单也不记（已办有延迟，刚通过的可能还没出现）
+  const today=formatTime(new Date()).slice(0,10);
+  if(complete&&!bulkCancelled){for(const o of need)if(String(o.time).trim()<today)miss.add(o.id);saveDoneMiss(miss);}
  }finally{try{await request({type:'flowFirst',flowTab:'待办'});}catch{}}
  return {need:before,filled:before-need.length,pages:page};
 }
@@ -732,17 +660,84 @@ async function afterQueryRead(){
  say('快件查询已读完，正在读取原站「待办」…');$('bulkBar').removeAttribute('value');
  const got=await readTodo({onStage:say});
  let note=got?'待办 '+todoRows().length+' 单':'待办读取失败（'+lastTodoError+'）';
- try{const t=await fillTimesFromDone({onStage:say});note+=t.need?'；下单时分从已办补上 '+t.filled+'/'+t.need+' 单（翻了 '+t.pages+' 页）':'；下单时分无需补（本校区的单都已齐全）';}
+ if(bulkCancelled)return note+'；已停止，没有补下单时分';
+ try{const t=await fillTimesFromDone({onStage:say});note+=t.need?'；下单时分从已办补上 '+t.filled+'/'+t.need+' 单（翻了 '+t.pages+' 页）':'；下单时分没有需要补的';}
  catch(e){note+='；补下单时分未完成：'+e.message;}
  $('bulkBar').max=100;$('bulkBar').value=100;
  return note;
 }
 $('batchApprove').onclick=()=>bulkApprove('approve');
+$('batchApproveCollect').onclick=()=>bulkApprove('approve',null,{collect:true});
+// v1.0.40：通过并揽件 = 先「通过」，接着直接走「批量改状态」改为已揽件，中间不读待办、没有其他关卡。
+// 把关的是调整单本身（实时）：单号要联动出联系人、当前状态是「订单申请」才提交；没真正通过的单联动不出来，不会被改。
+async function approveThenCollect(done,justApproved){
+ // 工作台还没从快件查询读到这些单：先按待办里的信息补一条「订单申请」，下次读取以原站为准
+ for(const o of done){if(records.query.some(q=>q.id===o.id))continue;const {flow,workflowState,...rest}=o;records.query.push({...rest,status:'订单申请',time:flowTimeText(o.time)||o.time,statusSource:'approve',injected:true,writtenAt:Date.now()});}
+ const gone=new Set(done.map(o=>o.id));
+ if(currentView!=='orders')view('orders');
+ activeColumns=new Set(['all']);activeColumn='all';render();
+ // v1.0.42：刚通过的单，原站不刷新时调整单里联动不出来（现场 2026-11-30）——整批只先刷新一次，再改状态。刷新失败也照常改，由调整单把关
+ let refreshNote=justApproved?await refreshForCollect('「通过」已完成，正在刷新原站，然后改为「已揽件」…'):'';
+ // 工作台里已经是「已揽件」的不用再改
+ const already=new Set(records.query.filter(o=>gone.has(o.id)&&o.status==='已揽件').map(o=>o.id)),todo=[...gone].filter(id=>!already.has(id));
+ const batch=todo.length?await collectOnce(todo):{rows:[]};
+ // 刚通过时调整单可能还查不到这一单：只把「准备失败，未提交」的再试一轮（还没提交过，重试不会重复修改）
+ const again=batch?batch.rows.filter(r=>r.result==='准备失败，未提交'&&!/当前状态是「/.test(r.error||'')).map(r=>r.id):[];
+ const result=new Map((batch?batch.rows:[]).map(r=>[r.id,r.result]));
+ if(again.length&&!batch.rows.some(r=>/已取消/.test(r.result))){
+  refreshNote=await refreshForCollect('有 '+again.length+' 单原站还没更新，正在刷新原站后再试一次…');
+  const b2=await collectOnce(again);for(const r of b2?b2.rows:[])result.set(r.id,r.result);
+ }
+ // 凡是没有明确成功结果的都算没改成：包括取消后没轮到的、重复单号没提交的、整批没跑起来的
+ const failed=todo.filter(id=>!/^已回读确认|^已确认提交/.test(result.get(id)||''));
+ // 改成的单从本地待办移走；没改成的留在待办（不确定是否真的通过），并撤掉刚才补的那条，下次读取以原站为准
+ const bad=new Set(failed);
+ records.flow=records.flow.filter(o=>!(o.flow==='待办'&&gone.has(o.id)&&!bad.has(o.id)));
+ records.query=records.query.filter(o=>!(bad.has(o.id)&&o.injected&&o.statusSource==='approve'));
+ render();
+ if(failed.length)toast('有 '+failed.length+' 单没有改成「已揽件」：'+failed.join('、')+'。原因见弹窗或「状态修改历史」，请到原站核对。'+refreshNote,30000);
+}
+// 刷新原站并整理好标准标签；返回空串表示成功，否则返回要附在提示里的原因
+async function refreshForCollect(text){
+ if($('changeDialog').open)$('changeDialog').close();
+ busy=true;render();toast(text,60000);
+ try{await withPortalFront(()=>request({type:'refreshPortal'}));return '';}
+ catch(e){return '（刷新原站没有成功：'+e.message+'）';}
+ finally{$('toast').hidden=true;busy=false;render();}
+}
+// 打开改状态弹窗、选好「已揽件」并自动提交；返回这一批的结果，没跑起来返回 null
+async function collectOnce(ids){
+ const prev=lastBatch;
+ if($('changeDialog').open)$('changeDialog').close();
+ openChange(ids);
+ if(!$('changeDialog').open)return null;
+ const r=$('targetStatus').querySelector('input[value="已揽件"]');if(!r)return null;
+ r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));
+ await submit({preventDefault(){}});
+ return lastBatch!==prev?lastBatch:null;
+}
 $('batchReject').onclick=()=>bulkApprove('reject');
 $('cancelSelection').onclick=()=>{selected.clear();render();};$('batchChange').onclick=()=>openChange([...selected]);
+// v1.0.38：「核对原站」——工作台刚改过（或刚通过并揽件）的单，打开原站物流状态调整单读实时状态（快件查询约 1 分钟才刷新，调整单是实时的），
+// 用读到的状态更新这一行。只读，不提交；和历史里的「精确查询」用同一条原站操作（statusOf）。
+async function verifyFromForm(id){
+ if(busy||standardBusy){toast('正在执行其他操作，请等它结束后再核对。');return;}
+ if(typeof statusBusy!=='undefined'&&statusBusy){toast('正在批量查看原站状态，请等它结束后再核对。');return;}
+ const rec=records.query.find(o=>o.id===id);if(!rec)return;
+ busy=true;render();toast('正在打开原站物流状态调整单核对 '+id+' …',3000);
+ try{
+  await requireComponent();
+  const r=await withPortalFront(()=>request({type:'statusOf',id}));
+  const mine=rec.status,now=r&&r.status;
+  if(!now)throw Error('原站调整单里没有读到当前状态');
+  records.query=records.query.map(o=>o.id===id?{...o,status:now,statusSource:'form',checkedAt:formatTime(new Date()),writtenAt:now===mine?Date.now():undefined,writeFrom:now===mine?o.writeFrom:undefined}:o);
+  toast(now===mine?('已核对：原站调整单显示 '+id+' 当前是「'+now+'」，和工作台一致。'):('注意：原站调整单显示 '+id+' 当前是「'+now+'」，工作台记的是「'+mine+'」，已按原站更新。'),now===mine?6000:15000);
+ }catch(err){toast('核对原站失败：'+err.message,12000);}
+ finally{busy=false;render();}
+}
 // v1.0.31：导出取送件清单（只用已读取的数据，不碰原站）。上次选的排法记在本机。
 const PICKUP_MODE_KEY='feihong-pickup-mode';
-function pickupOrders(){const ids=new Set(selected);return orders().filter(o=>ids.has(o.id));}
+function pickupOrders(){const ids=new Set(selected),seen=new Set();return [...orders(),...todoRows()].filter(o=>ids.has(o.id)&&!seen.has(o.id)&&seen.add(o.id));}
 function openPickup(){
  const list=pickupOrders();if(!list.length){toast('请先勾选要导出的单子。');return;}
  const m=FeiHongPickup.build(list,{campus,mappings,api:FeiHong});
@@ -815,8 +810,8 @@ function printHtml(html){
 }
 $('printNow').onclick=()=>printHtml($('printForm').innerHTML);
 $('printClose').onclick=()=>$('printDialog').close();
-$('rows').onclick=async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.approve){bulkApprove('approve',[b.dataset.approve]);return;}if(b.dataset.reject){bulkApprove('reject',[b.dataset.reject]);return;}if(b.dataset.change)openChange([b.dataset.change]);if(b.dataset.print){openPrint(b.dataset.print);return;}
- if(b.dataset.original){try{await request({type:'openFlow'});toast('已切回原站流程，请核对单号 '+b.dataset.original+' 后办理。审核不自动标记为揽件。');}catch(e){toast(e.message);}}if(b.dataset.detail){const o=[...orders(),...todoRows()].find(o=>o.recordKey===b.dataset.detail);$('detailContent').innerHTML=Object.entries(o).filter(([k])=>!['history'].includes(k)).map(([k,v])=>`<p>${E(k)}：${E(v)}</p>`).join('');$('detailDialog').showModal();}};
+$('rows').onclick=async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.approve){bulkApprove('approve',[b.dataset.approve]);return;}if(b.dataset.collect){bulkApprove('approve',[b.dataset.collect],{collect:true});return;}if(b.dataset.reject){bulkApprove('reject',[b.dataset.reject]);return;}if(b.dataset.verify){verifyFromForm(b.dataset.verify);return;}if(b.dataset.change)openChange([b.dataset.change]);if(b.dataset.print){openPrint(b.dataset.print);return;}
+ if(b.dataset.detail){const o=[...orders(),...todoRows()].find(o=>o.recordKey===b.dataset.detail);$('detailContent').innerHTML=Object.entries(o).filter(([k])=>!['history'].includes(k)).map(([k,v])=>`<p>${E(k)}：${E(v)}</p>`).join('');$('detailDialog').showModal();}};
 // 目标状态点选：五个状态并排，点击圆点选中（与门户“调整物流信息”一致）
 (function initStatusPicker(){
  const box=$('targetStatus');
@@ -976,7 +971,7 @@ $('batchStatusCheck').onclick=()=>{
 try{const m=localStorage.getItem('feihong-history-status-mode');if(m==='fast'||m==='exact')historyStatusMode=m;}catch{}
 function applyHistoryStatusMode(){document.querySelectorAll('input[name="historyStatusMode"]').forEach(r=>{r.checked=r.value===historyStatusMode;});}
 applyHistoryStatusMode();
-document.addEventListener('change',e=>{const r=e.target;if(r&&r.name==='historyStatusMode'&&r.checked){historyStatusMode=r.value;try{localStorage.setItem('feihong-history-status-mode',r.value);}catch{}toast(r.value==='fast'?'已切换到「快速查询」：按单号到快件查询核对（更快）':'已切换到「精确查询」：打开物流状态调整单逐单核对（原方式）',4000);}});
+document.addEventListener('change',e=>{const r=e.target;if(r&&r.name==='historyStatusMode'&&r.checked){historyStatusMode=r.value;try{localStorage.setItem('feihong-history-status-mode',r.value);}catch{}toast(r.value==='fast'?'已切换到「快速查询」：按单号到快件查询核对（更快）。注意原站快件查询约 1 分钟才更新，刚改过的单请用「精确查询」':'已切换到「精确查询」：打开物流状态调整单逐单核对（原方式）',4000);}});
 
 $('historyRows').onclick=async e=>{
  const day=e.target.dataset.day;
@@ -1040,23 +1035,23 @@ $('importSettings').onchange=e=>{const file=e.target.files?.[0];if(!file)return;
 $('mappingForm').onsubmit=e=>{e.preventDefault();const b=$('building').value.trim();if(!b)return;mappings[b]=$('mappingRegion').value;saveMappings();save();renderMappings();$('building').value='';};$('mappings').onclick=e=>{if(e.target.dataset.remove){delete mappings[e.target.dataset.remove];saveMappings();save();renderMappings();render();}};
 $('pendingBuildings').onclick=e=>{const n=e.target.dataset.assign;if(!n)return;const box=e.target.parentElement,sel=box&&box.querySelector('select');if(!sel)return;mappings[n]=sel.value;if(!saveMappings())return;save();renderMappings();render();toast('已把「'+n+'」归到 '+sel.value);};
 $('seqToggle').onclick=()=>{seqMode=seqMode==='local'?'source':'local';$('seqToggle').textContent=seqMode==='local'?'序号':'原站序号';render();};
-$('exportExcel').onclick=()=>{const data=filtered().filter(o=>!selected.size||selected.has(o.id));if(!data.length){toast('没有可导出的已读取记录。');return;}const fields=[['序号','__seq'],['单号','id'],['下单时间','time'],['物流信息','status'],['寄件人工号','personId'],['寄件人姓名','sender'],['寄件人电话','phone'],['寄件校区','fromCampus'],['寄件楼宇地址','building'],['寄件地址\n房间号','room'],['寄件物品信息','item'],['收件人姓名','receiver'],['收件人电话','receiverPhone'],['收件校区','toCampus'],['收件楼宇地址','destinationBuilding'],['收件地址\n房间号','destinationRoom'],['处理时间','processedAt'],['处理人','processor'],['读取范围内单号出现次数','duplicateCount'],['原站序号','sourceSequence']];const rows=[fields.map(f=>f[0]),...data.map((o,i)=>fields.map(f=>f[1]==='__seq'?String(i+1):o[f[1]]))];const url=URL.createObjectURL(new Blob([createWorkbook(rows)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=url;a.download=nextExportName();a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('已导出 '+data.length+' 行当前筛选结果；'+(snapshots.query?.bulk?(snapshots.query.complete?'全页读取批次':'未读完批次'):'仅原站当前页')+'。');};
+$('exportExcel').onclick=()=>{const shown=filtered(),seen=new Set(),data=!selected.size?shown:[...shown,...orders(),...todoRows()].filter(o=>selected.has(o.id)&&!seen.has(o.recordKey)&&seen.add(o.recordKey));if(!data.length){toast('没有可导出的已读取记录。');return;}const fields=[['序号','__seq'],['单号','id'],['下单时间','time'],['物流信息','status'],['寄件人工号','personId'],['寄件人姓名','sender'],['寄件人电话','phone'],['寄件校区','fromCampus'],['寄件楼宇地址','building'],['寄件地址\n房间号','room'],['寄件物品信息','item'],['收件人姓名','receiver'],['收件人电话','receiverPhone'],['收件校区','toCampus'],['收件楼宇地址','destinationBuilding'],['收件地址\n房间号','destinationRoom'],['处理时间','processedAt'],['处理人','processor'],['读取范围内单号出现次数','duplicateCount'],['原站序号','sourceSequence']];const rows=[fields.map(f=>f[0]),...data.map((o,i)=>fields.map(f=>f[1]==='__seq'?String(i+1):o[f[1]]))];const url=URL.createObjectURL(new Blob([createWorkbook(rows)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=url;a.download=nextExportName();a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('已导出 '+data.length+' 行'+(selected.size?'勾选的单':'当前筛选结果')+'；'+(snapshots.query?.bulk?(snapshots.query.complete?'全页读取批次':'未读完批次'):'仅原站当前页')+'。');};
 try{saveMappings();}catch{}
 setInterval(()=>{if(!busy)refreshNotices();},60000);
 setTimeout(()=>refreshNotices(),1500);
 const historyRange=FeiHongDates.recentMonth();$('historyFrom').value=historyRange.from;$('historyTo').value=historyRange.to;view('orders');loadDurableAudit();
 
-async function changePage(direction){if(busy||currentView!=='orders')return;busy=true;render();try{const s=await request({type:'page',direction});const m=setSnapshot(s);selected.clear();render();toast('已读取原站第 '+s.page+' 页：'+refreshNote(m)+'。');}catch(e){toast(e.message);}finally{busy=false;render();}}
+async function changePage(direction){if(busy||currentView!=='orders'||portalInUse())return;busy=true;render();try{const s=await request({type:'page',direction});const m=setSnapshot(s);selected.clear();render();toast('已读取原站第 '+s.page+' 页：'+refreshNote(m)+'。');}catch(e){toast(e.message);}finally{busy=false;render();}}
 $('prevPage').onclick=()=>changePage('prev');$('nextPage').onclick=()=>changePage('next');
 
 $('localPrev').onclick=()=>{localPage=Math.max(1,localPage-1);render();};$('localNext').onclick=()=>{localPage++;render();};
 $('cancelBulk').onclick=()=>{if(!busy&&!standardBusy){$('bulkProgress').hidden=true;return;}bulkCancelled=true;request({type:'cancelFlow'}).catch(()=>{});request({type:'cancelSync'}).catch(()=>{});readProgress.note='正在停止，等待当前页返回';drawReadProgress();$('cancelBulk').disabled=true;};
 function setRecentRange(){const r=FeiHongDates.recentMonth();$('readFrom').value=r.from;$('readTo').value=r.to;}
-function setDefaultRange(){const r=FeiHongDates.recentDays(7);$('readFrom').value=r.from;$('readTo').value=r.to;if($('flowFrom')){$('flowFrom').value=r.from;$('flowTo').value=r.to;}}
+function setDefaultRange(){const r=FeiHongDates.recentDays(7);$('readFrom').value=r.from;$('readTo').value=r.to;}
 setDefaultRange();
-$('readRecent').onclick=()=>{if(busy)return;setRecentRange();if(currentView==='flow'){const r=FeiHongDates.recentMonth();readFlows({from:r.from,to:r.to,endExclusive:r.endExclusive});return;}$('readAll').click();};
+$('readRecent').onclick=()=>{if(busy)return;setRecentRange();$('readAll').click();};
 $('readAll').onclick=async()=>{
- if(busy)return;let range;try{range=FeiHongDates.selected($('readFrom').value,$('readTo').value);}catch(e){toast(e.message);return;}if(currentView==='flow'){readFlows(range);return;}lastReadError='';const started=performance.now();readProgress={rows:0,total:null,page:0,pages:null,percent:null,started,note:'设置日期筛选'};busy=true;bulkCancelled=false;localPage=1;selected.clear();$('bulkProgress').hidden=false;$('bulkBar').hidden=false;$('cancelBulk').textContent='停止读取';$('cancelBulk').disabled=false;$('bulkText').textContent='准备读取 '+range.from+' 至 '+range.to+' 的所有状态…';$('bulkBar').removeAttribute('value');$('bulkCount').textContent='已查询 0 条 · 正在确认总数，进度待计算';render();$('readAll').textContent='正在读取…';drawReadProgress();const elapsedTimer=setInterval(drawReadProgress,100);
+ if(busy||portalInUse())return;let range;try{range=FeiHongDates.selected($('readFrom').value,$('readTo').value);}catch(e){toast(e.message);return;}lastReadError='';const started=performance.now();readProgress={rows:0,total:null,page:0,pages:null,percent:null,started,note:'设置日期筛选'};busy=true;bulkCancelled=false;localPage=1;selected.clear();$('bulkProgress').hidden=false;$('bulkBar').hidden=false;$('cancelBulk').textContent='停止读取';$('cancelBulk').disabled=false;$('bulkText').textContent='准备读取 '+range.from+' 至 '+range.to+' 的所有状态…';$('bulkBar').removeAttribute('value');$('bulkCount').textContent='已查询 0 条 · 正在确认总数，进度待计算';render();$('readAll').textContent='正在读取…';drawReadProgress();const elapsedTimer=setInterval(drawReadProgress,100);
  try{
   const readId=String(Date.now());activeReadId=readId;await requireComponent();
   let verifyAt=0;

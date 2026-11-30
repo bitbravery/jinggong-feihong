@@ -101,7 +101,7 @@ function formPortal(id,fields){
  const got={};
  for(let i=0;i<ids.length;i+=200){const r=await call({type:'syncFlowStatus',ids:ids.slice(i,i+200),offset:i,grand:ids.length});Object.assign(got,r.data.statuses);}
  assert.equal(Object.keys(got).length,350,'分批后应全部查到');
- assert(live.includes("request({type:'syncFlowStatus',ids:part,offset:i,grand:ids.length})"),'工作台「实际状态回查」要按批发送');
+ assert(live.includes("request({type:'syncFlowStatus',ids:ids.slice(i,i+200),offset:i,grand:ids.length})"),'历史「快速查询」要按批发送');
  console.log('通过：回查超过 300 个单号不再丢单；工作台按 200 个一批发送。');
 
  // 5) 字号

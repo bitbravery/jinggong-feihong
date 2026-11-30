@@ -66,30 +66,5 @@
   }
   return parts;
  }
- async function scanFlowsByDate({request,onProgress=()=>{},isCancelled=()=>false,pages=5,from,to}){
-  const tabs=['待办','已办','抄送给我'],parts=[];
-  const limit=Math.max(1,Math.min(50,Number(pages)||5));
-  const stop=()=>{const e=Error('已停止读取流程；已读完的分类保留。');e.partial=parts;throw e;};
-  for(const tab of tabs){
-   if(isCancelled())stop();
-   onProgress({tab,phase:'switch'});
-   await request({type:'flowFirst',flowTab:tab});
-   const first=await request({type:'flowDate',from,to,flowTab:tab});
-   const rows=[...first.rows],rowIds=[...(first.rowIds||[]).map(id=>tab+':1:'+id)];
-   let pagesRead=1;
-   onProgress({tab,rowsRead:rows.length,total:null,page:1,pages:limit,limited:true});
-   while(pagesRead<limit){
-    if(isCancelled())stop();
-    let next;
-    try{next=await request({type:'flowNextPage',flowTab:tab});}catch(err){if(/没有变化|不可用/.test(err.message))break;throw err;}
-    if(next.atEnd)break;
-    pagesRead++;
-    rows.push(...next.rows);rowIds.push(...(next.rowIds||[]).map(id=>tab+':'+pagesRead+':'+id));
-    onProgress({tab,rowsRead:rows.length,total:null,page:pagesRead,pages:limit,limited:true});
-   }
-   parts.push({...first,rows,rowIds,page:1,bulk:true,complete:true,pagesRead,pageCount:pagesRead,flowTab:tab,limited:true,limit});
-  }
-  return parts;
- }
- const api={scanAll,scanFlows,scanFlowsByDate};if(typeof module!=='undefined')module.exports=api;else root.FeiHongBulk=api;
+ const api={scanAll,scanFlows};if(typeof module!=='undefined')module.exports=api;else root.FeiHongBulk=api;
 })(typeof window!=='undefined'?window:globalThis);

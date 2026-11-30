@@ -34,7 +34,7 @@
  }
  const AREA_ORDER=['北校区','东校区','南校区','东南校区','区域待分配'];
  const areaRank=a=>{const i=AREA_ORDER.indexOf(a);return i<0?0:i+1;};
- const byPlace=(a,b)=>areaRank(a.area)-areaRank(b.area)||coll.compare(a.area,b.area)||coll.compare(a.building||'~',b.building||'~')||coll.compare(a.room,b.room)||coll.compare(a.name,b.name)||coll.compare(a.id,b.id);
+ const byPlace=(a,b)=>areaRank(a.area)-areaRank(b.area)||coll.compare(a.area,b.area)||coll.compare(a.building||'~',b.building||'~')||coll.compare(a.room,b.room)||coll.compare(a.name,b.name)||(a.kind===b.kind?0:a.kind==='送件'?-1:1)||coll.compare(a.id,b.id);
  function build(orders,{campus,mode='type',mappings={},api={},now=''}={}){
   const items=[],skipped=[];
   for(const o of orders||[]){
@@ -72,7 +72,7 @@
   };
   if(mode==='building'){
    // 同一地点先送后取：手里的件先放下，再取新的
-   groups([...send,...take].sort((a,b)=>byPlace(a,b)||(a.kind===b.kind?0:a.kind==='送件'?-1:1)));
+   groups([...send,...take].sort(byPlace));
   }else{
    if(send.length){full('▼ 送件 · '+send.length+' 件','sendSection',26);groups(send);}
    if(send.length&&take.length)rows.push({ht:14,cells:Array(n).fill({v:'',s:'gap'})});

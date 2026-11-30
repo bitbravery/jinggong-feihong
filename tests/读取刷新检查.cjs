@@ -51,6 +51,6 @@ assert.equal(L.records.flow.filter(o=>o.flow==='待办').length,0);
 console.log('通过：流程列表 0 行时，只有确认过原站为空才清空。');
 
 // 所有读取入口都走刷新：读取当前页、原站翻页、近一个月/自定义时段、流程前 N 页（含部分失败）
-for(const s of ["const merge=mergeSnapshot(s)","const m=setSnapshot(s)","const mAll=setSnapshot(complete)","mergeParsed(fresh,'flow',flowTab,{keepOld:","mergeParsed(e.partial.flatMap(p=>SourceMapping.normalize(p)),'flow',flowTab)"])assert(live.includes(s),'读取入口没走统一刷新：'+s);
+for(const s of ["const merge=mergeSnapshot(s)","const m=setSnapshot(s)","const mAll=setSnapshot(complete)","mergeParsed(fresh,'flow','待办',{keepOld:"])assert(live.includes(s),'读取入口没走统一刷新：'+s);
 assert(!/本次新增|保留之前读取的旧记录|含之前读取的/.test(live),'界面上还有“只增不减”时代的文字');
 console.log('通过：所有读取入口都走统一刷新，界面文字已去掉“新增/保留旧记录”。');

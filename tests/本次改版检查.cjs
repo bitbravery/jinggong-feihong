@@ -53,7 +53,7 @@ assert(/fontSel\.onchange/.test(layout)&&/applyFont/.test(layout),'切换后要�
 
 // 5) 状态修改历史：重要提示（含开发说明与仓库地址）
 assert(/id="tips"/.test(html),'重要提示要独立成一个栏目页');
-assert((html.match(/data-view="/g)||[]).length===5,'侧栏应有 5 个栏目（新增重要提示）');
+assert((html.match(/data-view="/g)||[]).length===4,'侧栏应有 4 个栏目（v1.0.44 删除流程办理）');
 assert(/data-view="tips"/.test(html),'侧栏要有「重要提示」入口');
 assert(!/historyNotice/.test(html),'重要提示不应再嵌在状态修改历史里');
 assert(html.indexOf('id="tips"')<html.indexOf('id="settings"'),'重要提示放在设置之前');

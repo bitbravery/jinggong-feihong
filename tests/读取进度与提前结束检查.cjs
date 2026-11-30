@@ -20,16 +20,6 @@ function fake(pages,total){let p=1;const log=[];return {log,request:async m=>{lo
  f=fake([8,8],null);parts=await scanFlows({request:f.request,tabs:['待办'],pages:5});
  assert.equal(parts[0].pagesRead,2,'总条数未知时不得提前结束');
 
- // ② 进度
- const live=fs.readFileSync(__dirname+'/../live.js','utf8');
- const box={};vm.createContext(box);vm.runInContext(live.slice(live.indexOf('function flowProgress'),live.indexOf('async function readFlows'))+';this.f=flowProgress;',box);
- let r=box.f({rowsRead:80,total:27255,page:4,pages:5,pageSize:20,limited:true});
- assert.equal(r.percent,80,'已办读到第 4/5 页应显示 80%');assert.equal(r.target,100);assert.equal(r.pagesTarget,5);
- r=box.f({rowsRead:8,total:8,page:1,pages:5,pageSize:20,limited:true});
- assert.equal(r.pagesTarget,1,'待办 8 条应显示共 1 页');assert.equal(r.percent,99);
- r=box.f({rowsRead:20,total:null,page:1,pages:5,pageSize:null,limited:true});
- assert.equal(r.percent,20,'总条数与每页未知时按页数算');
-
  // ③ 日期越界报错写明是哪一条
  const H2=['序号','下单时间','单号'];
  const first={page:1,pageSize:2,total:2,headers:H2,rows:[['1','2026-10-16','JGKD1'],['2','2026-10-15 22:10','JGKD2']],dateRange:{from:'2026-10-16',to:'2026-10-29',endExclusive:'2026-10-30'}};

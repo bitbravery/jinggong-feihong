@@ -8,9 +8,9 @@ const html=fs.readFileSync(__dirname+'/../index.html','utf8');
 assert(!live.includes("if(flowTab==='已办'&&fresh.length)"),'读取时只读取，不自动回查');
 
 // 2) 已办页有手动按钮，且只在已办页显示
-assert(live.includes('data-sync'),'流程标签行要有“实际状态回查”');
+assert(!live.includes('data-sync'),'v1.0.44：实际状态回查已随「流程办理」页删除');
 assert(!live.includes("'抄送给我'"),'标签行不再有抄送给我');
-assert(live.includes('async function runSyncFlowStatus()'),'点击才回查');
+
 
 // 3) 回查前只要「快件查询」，不要求业务标签、不关其他页面（用户 2026-11-02 定的）
 const sync=w.slice(w.indexOf("msg.type==='syncFlowStatus'"),w.indexOf("msg.type==='statusPreflight'"));

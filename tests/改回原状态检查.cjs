@@ -9,7 +9,7 @@ const ctx={importScripts(){},FeiHongWritePolicy:policy,SourceMapping:{statuses:[
  Date:{now:()=>t},setTimeout:fn=>{t+=250;fn();},
  chrome:{action:{onClicked:{addListener(){}}},runtime:{getURL:p=>'extension://'+p,onMessage:{addListener:fn=>listener=fn},sendMessage:async()=>{}},storage:{session:{get:async()=>({sourceTabId:1})}},tabs:{update:async()=>{}},scripting:{executeScript:async()=>[]}}};
 vm.createContext(ctx);vm.runInContext(fs.readFileSync(__dirname+'/../worker.js','utf8'),ctx);
-const ID='JGKD2026092036825';
+const ID='JGKD2026000000003';
 let current='已送达',forms=1,linkAfter=0,submitCmd=null;
 ctx.fakeRun=async c=>{if(c.type==='formActive')return [{formActive:true}];
  calls.push(c.type);

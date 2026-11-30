@@ -4,11 +4,7 @@ const read=f=>fs.readFileSync(__dirname+'/../'+f,'utf8');
 const html=read('index.html'),live=read('live.js'),worker=read('worker.js'),css=read('style.css');
 
 // 1) 实际状态回查：只在已办显示；有进度条、k/n、没查到的单单独上报
-assert(live.includes("(flowTab==='已办'?"),'“实际状态回查”按钮只在已办页显示');
-assert(live.includes("flowTab!=='已办'"),'非已办点了也要拦住');
-assert(/bar\.max=m\.total\|\|1/.test(live),'回查要有进度条');
-assert(/已回查 '\+m\.done\+'\/'\+m\.total/.test(live),'回查要显示 k/n');
-assert(/fail\.push\(\.\.\.synced\.failures\)/.test(live)&&/const failIds=fail\.map/.test(live),'回查要读后台 failures 并列出没查到的单');
+assert(/快速查询中 '\+m\.done\+'\/'\+m\.total/.test(live)&&/fails\.push\(\.\.\.r\.failures\)/.test(live),'快速查询要显示 k/n、读后台 failures');
 assert(worker.includes('failures.push({id,reason:lastErr'),'后台要把没查到的单收集起来');
 assert(/attempt<2/.test(worker),'单号一次没查到要重试一次');
 
@@ -47,6 +43,6 @@ assert(html.includes('复写 9×5 英寸')&&html.includes('实际大小'),'重�
 assert(html.includes('class="print-hint"')&&html.includes('缩放选「默认」或「实际大小」'),'打印对话框顶部也要显示打印设置提示');
 // 6) 顶部说明按页面区分；只有快件查询/流程显示读取状态
 assert(html.includes('id="pageHint"'),'顶部说明要有可变的 pageHint');
-assert(live.includes('const HINTS={flow:'),'每个页面要有自己的说明文字');
-assert(live.includes("connEl.hidden=!['orders','flow'].includes(v)"),'读取状态只在快件查询/流程显示');
+assert(live.includes('const HINTS={orders:'),'每个页面要有自己的说明文字');
+assert(live.includes("connEl.hidden=v!=='orders'"),'读取状态只在快件查询/流程显示');
 console.log('通过：回查进度/仅已办、查询页只看快件查询、精确+快速查询、侧栏核心提示、重要提示扩写、顶部按页说明。');

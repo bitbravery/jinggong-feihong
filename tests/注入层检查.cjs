@@ -55,11 +55,11 @@ assert.equal(dbg.path,'/EIP/flow/ToDoList.htm','flowDebug 必须返回当前帧�
 {
   const clicked=[];
   const rows=[
-    row('1 JGKD202610238275 王五 → 李四',clicked),
-    row('2 JGKD202610238276 张三 → 李四',clicked)
+    row('1 JGKD2026000038275 王五 → 李四',clicked),
+    row('2 JGKD2026000038276 张三 → 李四',clicked)
   ];
   const act=ctxFor({rows});
-  const r=act({type:'openDetail',id:'JGKD202610238276'});
+  const r=act({type:'openDetail',id:'JGKD2026000038276'});
   assert(r&&r.detailRequested,'应发起打开详情');
   assert.equal(clicked.length,1,'只应点一行');
   assert(/…|张三/.test(clicked[0])||clicked[0].includes('8276'),'必须点中 8276 那一行，实际：'+clicked[0]);
@@ -68,9 +68,9 @@ assert.equal(dbg.path,'/EIP/flow/ToDoList.htm','flowDebug 必须返回当前帧�
 // 3) 前缀相同但整串都找不到时，不允许按前 9 位猜
 {
   const clicked=[];
-  const rows=[row('1 JGKD202610238275 王五',clicked),row('2 JGKD202610238274 赵六',clicked)];
+  const rows=[row('1 JGKD2026000038275 王五',clicked),row('2 JGKD2026000038274 赵六',clicked)];
   const act=ctxFor({rows});
-  const r=act({type:'openDetail',id:'JGKD202610238299'});
+  const r=act({type:'openDetail',id:'JGKD2026000038299'});
   assert(!r.detailRequested,'不得在没有唯一匹配时打开详情');
   assert.equal(clicked.length,0,'不得点击任何行');
 }
@@ -78,9 +78,9 @@ assert.equal(dbg.path,'/EIP/flow/ToDoList.htm','flowDebug 必须返回当前帧�
 // 4) 后 8 位唯一匹配时允许（兼容列表截断显示）
 {
   const clicked=[];
-  const rows=[row('1 …8238276 张三',clicked),row('2 …8238275 王五',clicked)];
+  const rows=[row('1 …0038276 张三',clicked),row('2 …0038275 王五',clicked)];
   const act=ctxFor({rows});
-  const r=act({type:'openDetail',id:'JGKD202610238276'});
+  const r=act({type:'openDetail',id:'JGKD2026000038276'});
   assert(r&&r.detailRequested,'唯一后 8 位匹配时应允许');
   assert.equal(clicked.length,1,'只点一行');
 }

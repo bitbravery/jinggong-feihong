@@ -3,13 +3,13 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const statuses=['订单申请','已揽件','发出/派送中','已送达','已签收'];
 const make=(jj,sj)=>{
- const vals={'DH$text':'JGKD2026092036825','JJRXM$text':jj,'SJRXM$text':sj};
+ const vals={'DH$text':'JGKD2026000000003','JJRXM$text':jj,'SJRXM$text':sj};
  const radios=[0,1].flatMap(g=>statuses.map((value,i)=>({value,id:'mini-'+g+'$ck$'+i,checked:g===0&&i===1})));
  const document={getElementById:id=>id in vals?{value:vals[id]}:null,querySelectorAll:s=>s==='input[type="radio"]'?radios:[]};
  const c={module:{exports:{}},window:{mini:{get:()=>({setValue(){}})}},document,location:{origin:'https://ehall.bit.edu.cn',pathname:'/EIP/flow/flowForm/3c9e2b168f194a628014fa4dd672971e.htm'},URL,Date,getComputedStyle:()=>({visibility:'visible'})};
  vm.createContext(c);vm.runInContext(fs.readFileSync(__dirname+'/../source.js','utf8'),c);return c.module.exports.sourceAction;
 };
-const order={id:'JGKD2026092036825',status:'已揽件',sender:'张 三',receiver:'李四'};
+const order={id:'JGKD2026000000003',status:'已揽件',sender:'张 三',receiver:'李四'};
 
 let r=make('张三','李四@#@')({type:'inspect',order});
 assert(r.matched);assert.equal(r.names.sender,true,'去空白后应一致');assert.equal(r.names.receiver,true,'去 @#@ 后应一致');

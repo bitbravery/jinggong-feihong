@@ -2,7 +2,7 @@ importScripts('source.js');
 importScripts('write-policy.js');
 importScripts('mapping.js');
 importScripts('date-range.js');
-const COMPONENT_VERSION = '1.0.35';
+const COMPONENT_VERSION = '1.0.44';
 // Every write requires a unique source record and matching form fields.
 const WRITES_ENABLED = true;
 chrome.action.onClicked.addListener(async tab=>{
@@ -147,7 +147,7 @@ async function stdTabs(){const out=await stdExec({type:'stdTabs'});const f=out.f
 const stdList=tabs=>tabs?(tabs.map(t=>t.text+(t.active?'(当前)':'')).join('、')||'无'):'读不到标签栏';
 async function stdWaitTabs(pred,label,budget=30000){
  const end=Date.now()+budget;
- while(Date.now()<end){const ts=await stdTabs();if(ts&&pred(ts))return ts;await pause(300);}
+ while(Date.now()<end){const ts=await stdTabs();if(ts&&pred(ts))return ts;await pause(150);}
  throw Error(label+'（等了 '+Math.round(budget/1000)+' 秒）');
 }
 // 计划：每种标准标签留第一个，其余（计划外的、重复的）都要关；缺哪个开哪个
@@ -166,7 +166,7 @@ async function stdActivate(name){
   const idx=tabs.findIndex(t=>stdIs(t,name));
   if(tabs[idx].active)return;
   await stdExec({type:'stdTabClick',index:idx,text:tabs[idx].text});
-  try{await stdWaitTabs(ts=>ts.some(t=>stdIs(t,name)&&t.active),'',3000);await pause(300);return;}catch{}
+  try{await stdWaitTabs(ts=>ts.some(t=>stdIs(t,name)&&t.active),'',3000);await pause(200);return;}catch{}
  }
  throw Error('“'+name+'”标签切不到前台');
 }
@@ -194,16 +194,16 @@ async function stdCloseExtras(){
 // v1.0.35：新标签出现后，等它的页面加载完、再稳一会儿，才去开下一个。
 // 现场 2026-11-21：开完一个页面 1～2 秒内就去工作台点下一个入口，门户会把“还在加载的上一个标签”换成新页面
 // （诊断里页面都还是 interactive）；用户手动慢慢开，四个都能留住。
-async function stdSettle(name,budget=12000){
+async function stdSettle(name,rest=600,budget=12000){
  const t0=Date.now();let ok=false;
  while(Date.now()-t0<budget){
   const out=await stdExec({type:'stdDiag'});
   const vis=out.filter(r=>r.stdDiag&&r.visible&&!r.top);
   if(vis.length&&vis.every(r=>r.ready==='complete')){ok=true;break;}
-  await pause(300);
+  await pause(150);
  }
- await pause(1500);
- stdNote('“'+name+'”'+(ok?'页面已加载完':'页面 '+stdSec(budget)+' 秒还没加载完')+'，稳 1.5 秒（共 '+stdSec(Date.now()-t0)+' 秒）');
+ await pause(rest);
+ stdNote('“'+name+'”'+(ok?'页面已加载完':'页面 '+stdSec(budget)+' 秒还没加载完')+'，稳 '+stdSec(rest)+' 秒（共 '+stdSec(Date.now()-t0)+' 秒）');
 }
 // 打开快件查询途中的两个临时标签：只认这两个名字（精确匹配），别的一概不碰，避免误关
 const STD_TEMP=['业务管理中心','京工飞鸿两校快件'];
@@ -265,7 +265,7 @@ async function stdOpenVia(target,label,tabName){
    const ts=await stdTabs();
    if(!ts){if(!reloading)stdNote('原站整页跳转中，等它加载');reloading=true;}
    else if(ts.some(t=>stdIs(t,tabName))){stdNote('“'+tabName+'”已出现（'+stdSec(Date.now()-t0)+' 秒）');return;}
-   await pause(250);
+   await pause(150);
   }
   stdNote('“'+tabName+'”'+stdSec(Date.now()-t0)+' 秒没出现'+(i?'':'，再点一次'));
  }
@@ -335,7 +335,7 @@ async function openStandardPages(){
  const openOne=async(name,again)=>{
   const before=await stdWaitTabs(()=>true,'读不到门户标签栏',10000);
   if(before.some(t=>stdIs(t,name)))return;
-  closed+=(await step((again?'补开：':'')+STD_OPEN[name].title,async()=>{const r=await STD_OPEN[name].run();await stdSettle(name);return r;}))||0;
+  closed+=(await step((again?'补开：':'')+STD_OPEN[name].title,async()=>{const r=await STD_OPEN[name].run();await stdSettle(name,again?1500:600);return r;}))||0;
   opened.push(name);
   const after=await stdWaitTabs(()=>true,'读不到门户标签栏',10000);
   const gone=STD_TABS.map(x=>x.name).filter(n=>n!==name&&before.some(t=>stdIs(t,n))&&!after.some(t=>stdIs(t,n)));
@@ -355,6 +355,41 @@ async function openStandardPages(){
  });
  await step('切到“快件查询”',()=>stdActivate('快件查询'));
  return {already:false,tabs:STD_TABS.map(x=>x.name),opened:[...new Set(opened)],closed,seconds:Math.round((Date.now()-stdT0)/1000),trail:stdTrail.slice()};
+}
+
+// v1.0.42：刷新原站（等于人工按一次刷新），再把四个标准标签整理齐。
+// 现场 2026-11-30：刚「通过」的单，调整单里填了单号联动不出信息，手动刷新原站后就好了。
+// 刷新会打断没发完的请求、丢掉没保存的表单，所以：先等 2 秒让「通过」发完；还在加载/保存就等，等不到不刷新；调整单关不掉也不刷新。
+async function refreshPortal(){
+ const {sourceTabId}=await chrome.storage.session.get('sourceTabId');if(!sourceTabId)throw Error('请先在已登录的学校页面点击扩展图标建立连接。');
+ const t0=Date.now();
+ await pause(2000);
+ const quiet=Date.now()+20000;let calm=0;
+ while(calm<2){
+  if(await portalSaving())calm=0;else calm++;
+  if(calm>=2)break;
+  if(Date.now()>quiet)throw Error('原站一直在加载，没有刷新');
+  await pause(300);
+ }
+ const forms=async()=>{const p=(await run({type:'portalState'})).filter(r=>Array.isArray(r.tabs));if(p.length!==1)throw Error('读不到门户标签，没有刷新');return p[0].forms||0;};
+ for(let i=0;i<3&&await forms()>0;i++){await run({type:'closeFormTab'}).catch(()=>{});await pause(300);}
+ if(await forms()>0)throw Error('物流状态调整单标签关不掉，没有刷新');
+ await chrome.tabs.reload(sourceTabId);
+ // 先等它真的开始加载（最多 3 秒），再等加载完（最多 45 秒）
+ const status=async()=>(await chrome.tabs.get(sourceTabId)).status;
+ for(const end=Date.now()+3000;Date.now()<end&&await status()!=='loading';)await pause(100);
+ for(const end=Date.now()+45000;await status()!=='complete';){if(Date.now()>end)throw Error('原站刷新后 45 秒还没加载完');await pause(200);}
+ // 门户可能会陆续恢复原来的标签：标签栏 1.5 秒不再变化才动手，免得开重
+ let last='',since=Date.now();
+ for(const end=Date.now()+30000;;){
+  const ts=await stdTabs(),key=ts?ts.map(t=>t.text).join('|'):'';
+  if(key!==last){last=key;since=Date.now();}
+  if(key&&/(^|\|)工作台(\||$)/.test(key)&&Date.now()-since>=1500)break;
+  if(Date.now()>end)throw Error('原站刷新后读不到门户标签栏，请回到原站点一次红色飞鸿图标重新连接');
+  await pause(200);
+ }
+ const r=await openStandardPages();
+ return {refreshed:true,opened:r.opened,seconds:Math.round((Date.now()-t0)/1000)};
 }
 
 async function framePaths(){try{const out=await run({type:'frameReport'});return out.filter(r=>r&&r.path).map(r=>r.path);}catch{return [];}}
@@ -560,7 +595,7 @@ async function waitSaved(stage,check){
 // 原站只有一套标签/表单：所有会驱动原站的操作在这里排队，一次只跑一个。
 // 准备成功到提交之间（准备令牌有效期内）挡住其他工作台的操作，避免改动已核对的表单；
 // 同一工作台自己按 准备→提交 串行，不挡（否则工作台刷新后会被自己的旧令牌卡 2 分钟）。
-const PORTAL_OPS=new Set(['openStandardPages','endRead','syncFlowStatus','statusPreflight','read','page','flowFirst','flowDate','bulkApprove','flowFirstPage','flowNextPage','flowNext','beginAll','prepare','submit','verify','revert','printDetail','statusOf','openFlow']);
+const PORTAL_OPS=new Set(['openStandardPages','endRead','refreshPortal','syncFlowStatus','statusPreflight','read','page','flowFirst','flowDate','bulkApprove','flowFirstPage','flowNextPage','flowNext','beginAll','prepare','submit','verify','revert','printDetail','statusOf','openFlow']);
 let portalBusy='';
 const writeHeld=(type,owner)=>!!preparedWrite&&Date.now()-preparedWrite.at<=120000&&type!=='submit'&&preparedWrite.owner!==owner;
 // 持有令牌的工作台已关闭：令牌作废，不再挡别人
@@ -722,12 +757,16 @@ chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
    if(msg.type==='bulkApprove'){
     if(!Array.isArray(msg.ids)||!msg.ids.length)throw Error('没有选中任何单号。');
     const action=msg.action==='reject'?'退回':'通过';
+    // v1.0.41：通过并揽件（allowMissing）——待办里查不到的单就是已经通过了，跳过它、只通过其余的；由工作台接着直接改状态。
+    // 只认“列表里没有这个完整单号”和“待办列表是空的”；匹配到多行、勾不上、数量不符等仍然报错停下。退回不适用。
+    const missing=[],allowMissing=!!msg.allowMissing&&action==='通过';
     let step='切换分类';
     try{
      const ok=await ensureFlowTab('待办');
      if(!ok)throw Error('未能在门户切到“待办”');
      step='等待列表出现';
      let listed=false;try{await waitSnapshot('flow',s=>Array.isArray(s.rows)&&s.rows.length>0,'原站待办列表','待办',15000);listed=true;}catch{}
+     if(!listed&&allowMissing)return {count:0,action,confirmed:false,missing:[...msg.ids],step:'待办里没有单'};
      if(!listed)throw Error('原站“待办”列表 15 秒内没有出现');
      await pause(400);
      step='清空原站勾选';
@@ -743,14 +782,17 @@ chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
         if(!ok){const bad=out.find(r=>r.error);const sm=out.find(r=>r.sample);last=bad?bad.error:(sm&&sm.sample&&sm.sample.length?('列表样例：'+sm.sample.join(' / ')):'原站列表暂无行');if(bad&&/匹配到 \d+ 行/.test(bad.error))break;await pause(700);}
        }
        const found=lastOut.some(r=>r.found);
+       if(!ok&&allowMissing&&!found&&lastOut.some(r=>/^原站当前列表没有完整单号/.test(r.error||''))){missing.push(id);continue;}
        if(!ok)throw Error('没有勾上 '+id+(item.index?('（第 '+item.index+' 行）'):'')+'：'+(found?('行已找到但勾选状态未变化（遮罩'+lastOut.filter(r=>r.hasMask).length+'/输入框'+lastOut.filter(r=>r.hasInput).length+'）'):(last||'原站列表暂无行')));
       }
+      if(missing.length===msg.ids.length)return {count:0,action,confirmed:false,missing,step:'都不在待办'};
      step='核对勾选数量';
      await pause(600);
      const cnt=await run({type:'flowCheckedCount'});
      const counts=cnt.map(r=>r.checked).filter(v=>typeof v==='number');
      const n=counts.length?Math.max(...counts):null;
-     if(n!==msg.ids.length)throw Error('原站勾选 '+(n??'未知')+' 个，应为 '+msg.ids.length+' 个');
+     const want=msg.ids.length-missing.length;
+     if(n!==want)throw Error('原站勾选 '+(n??'未知')+' 个，应为 '+want+' 个');
      step='点“批量处理”';
      const tb=await run({type:'flowToolbar',label:'批量处理'});
      if(!tb.some(r=>r.clicked))throw Error('没有找到“批量处理”按钮');
@@ -767,7 +809,7 @@ chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
       if(c.some(r=>r.ok)){confirmed=true;break;}
       await pause(400);
      }
-     return {count:msg.ids.length,action,confirmed,step:'完成'};
+     return {count:want,action,confirmed,missing,step:'完成'};
     }catch(err){
      const e=Error('批量'+action+'停在「'+step+'」：'+err.message);
      e.step=step;
@@ -1219,6 +1261,7 @@ if(msg.type==='diagnose'){
     return {flowProbe,flowTrace:flowTrace.slice(),rowDump,flowDebug,preflight,lastFlowSwitch,version:COMPONENT_VERSION,writes:WRITES_ENABLED,prepared:!!preparedWrite,portal:portal?{tabs:portal.tabs,forms:portal.forms,formActive:portal.formActive,service:portal.service,frames:portal.frames}:null,frames};
    }
    if(msg.type==='openStandardPages')return openStandardPages();
+   if(msg.type==='refreshPortal')return refreshPortal();
    if(msg.type==='openFlow'){const {sourceTabId}=await chrome.storage.session.get('sourceTabId');await navigate('flow');await chrome.tabs.update(sourceTabId,{active:true});return {opened:true};}
    throw Error('不支持的操作');
  }).then(async data=>{if(['verify'].includes(msg.type)&&sender.tab?.id&&frontReturnTab===null)await chrome.tabs.update(sender.tab.id,{active:true}).catch(()=>{});respond({ok:true,data});}).catch(async e=>{if(['prepare','submit'].includes(msg.type)){const v=await visNote();if(v)e=Object.assign(Error(e.message+'（'+v+'）'),{rejected:e.rejected});}if(['prepare','submit','verify','beginAll'].includes(msg.type)&&sender.tab?.id&&frontReturnTab===null)await chrome.tabs.update(sender.tab.id,{active:true}).catch(()=>{});respond({ok:false,error:e.message});});return true;

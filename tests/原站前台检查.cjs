@@ -48,11 +48,10 @@ const failingPortal=async c=>{if(c.type==='portalState')return [{tabs:['工作�
   '批量结束切回':/\}finally\{badge\(''\);await portalFront\(false\);if\(stageTimer\)/,
   '改回原状态':/withPortalFront\(\(\)=>request\(\{type:'revert'/,
   '批量通过/退回':/withPortalFront\(\(\)=>request\(\{type:'bulkApprove'/,
-  '实际状态回查':/await portalFront\(true\);\s*for\(let i=0;i<ids\.length;i\+=200\)/,
   '历史查看原站状态':/statusBusy=true;\s*await portalFront\(true\);/,
   '近一个月/自定义时段':/await portalFront\(true\);\s*const complete=await FeiHongBulk\.scanAll/,
-  '流程读取前 N 页':/await portalFront\(true\);\s*const parts=await FeiHongBulk\.scanFlows/,
-  '读取当前页（快件查询、待办、已办）':/withPortalFront\(\(\)=>request\(\{type:'read',kind:kind\(\),flowTab\}\)\)/,
+  '读取当前页（快件查询、待办、已办）':/withPortalFront\(\(\)=>request\(\{type:'read',kind:'query'\}\)\)/,
+  '读取待办':/front\?await withPortalFront\(go\)/,
  };
  for(const [k,re] of Object.entries(need))assert(re.test(live),k+' 没有在长操作期间把原站切到前台');
  assert(/badge\(\(batchIndex\+'\/'\+batchTotal\)\.length<=4\?/.test(live),'图标进度超过 4 个字时要改成只显示第几单');

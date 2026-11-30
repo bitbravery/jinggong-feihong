@@ -17,7 +17,7 @@ function frame(){
  vm.createContext(ctx);vm.runInContext(src,ctx);
  return {act:c=>ctx.module.exports.sourceAction(c),st,tip};
 }
-const cmd={type:'confirmSubmit',order:{id:'JGKD20221123192713'},target:'已送达',token:'T1'};
+const cmd={type:'confirmSubmit',order:{id:'JGKD2026000000001'},target:'已送达',token:'T1'};
 // 1) 复现现场：确认框刚弹出，页面上还挂着上一单的“提交成功”
 let f=frame();
 let m=f.act({type:'toastMark'});assert.equal(m.visible,1,'提交前要数出已有的“提交成功”');
@@ -45,7 +45,7 @@ function worker(scn){
   SourceMapping:{statuses:['订单申请','已揽件','发出/派送中','已送达','已签收'],fingerprint:o=>o.id,normalize:s=>s.rows.map(x=>({id:x[0],status:x[1],duplicateOrder:false}))},
   chrome:{action:{onClicked:{addListener(){}}},runtime:{getURL:p=>'extension://'+p,onMessage:{addListener:fn=>listener=fn},sendMessage:async()=>{}},storage:{session:{get:async()=>({sourceTabId:1})}},tabs:{update:async()=>{}},scripting:{executeScript:async()=>[]}}};
  vm.createContext(ctx);vm.runInContext(fs.readFileSync(__dirname+'/../worker.js','utf8'),ctx);
- const order={id:'JGKD20221123192713',status:'订单申请'};
+ const order={id:'JGKD2026000000001',status:'订单申请'};
  const saving=()=>!!scn.busyUntil&&time<scn.busyUntil;
  ctx.fakeRun=async c=>{if(c.type==='formActive')return [{formActive:true}];log.push(c.type);
   if(c.type==='portalBusy')return [{busy:saving(),path:'/EIP/x/openCooperative.htm'},{busy:false,path:'/EIP/x/framework.htm'}];

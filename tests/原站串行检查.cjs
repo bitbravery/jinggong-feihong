@@ -7,7 +7,7 @@ const ctx={importScripts(){},FeiHongWritePolicy:policy,SourceMapping:{statuses,n
  chrome:{action:{onClicked:{addListener(){}}},runtime:{getURL:p=>'extension://'+p,onMessage:{addListener:fn=>listener=fn},sendMessage:async()=>{}},storage:{session:{get:async()=>({sourceTabId:1})}},tabs:{update:async()=>{},get:async id=>{if(closedTabs.has(id))throw Error('No tab with id');return {id};}},scripting:{executeScript:async()=>[]}}};
 const closedTabs=new Set();
 vm.createContext(ctx);vm.runInContext(fs.readFileSync(__dirname+'/../worker.js','utf8'),ctx);
-const A='JGKD2026092036825',B='JGKD2026092036826';
+const A='JGKD2026000000003',B='JGKD2026000000004';
 let gate=null;
 const full=id=>({DH:id,JJRGH:'1',JJRXM:'张三',JJRDH:'1',JJDZXQ:'良乡',JJDZYL:'1号楼',JJDZFJH:'101',SJRXM:'李四',SJRDH:'2',SJXQDZ:'中关村',SJDZYL:'2号楼',SJDZFJH:'202'});
 let formDh='',queryDh='';

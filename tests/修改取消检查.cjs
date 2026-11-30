@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),policy=require('../write-policy.js');
-let listener,submitted=0;const order={id:'JGKD2026092036825',status:'已送达'};
+let listener,submitted=0;const order={id:'JGKD2026000000003',status:'已送达'};
 const ctx={importScripts(){},FeiHongWritePolicy:policy,SourceMapping:{statuses:['订单申请','已送达'],fingerprint:o=>o.id},FeiHongDates:{recentMonth:()=>({from:'2026-09-20',to:'2026-10-20',endExclusive:'2026-10-21'})},setTimeout,
  chrome:{action:{onClicked:{addListener(){}}},runtime:{getURL:p=>'extension://'+p,onMessage:{addListener:fn=>listener=fn},sendMessage:async()=>{}},storage:{session:{get:async()=>({sourceTabId:1})}},tabs:{update:async()=>{}},scripting:{executeScript:async()=>[]}}};
 vm.createContext(ctx);vm.runInContext(fs.readFileSync(__dirname+'/../worker.js','utf8'),ctx);

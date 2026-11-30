@@ -10,15 +10,15 @@ assert(!html.includes('id="flowFrom"'),'日期框也应一并隐藏');
 assert(!live.includes("$('readFlowByDate')"),'前端不应再绑定日期段按钮');
 assert(!/FeiHongDates\.selected\(\$\('flowFrom'\)/.test(live),'日期段处理函数应移除');
 // 读取前 N 页仍保留
-assert(html.includes('id="readFlowPages"'),'“读取前 N 页”要保留');
+assert(!html.includes('readFlowPages')&&!html.includes('data-view="flow"'),'v1.0.44：「流程办理」页已删除');
+assert(live.includes("$('diagnose').hidden=v!=='tips'"),'诊断移到「重要提示」页，不能跟着流程页一起消失');
 
 // 2) 折叠后图标：四个原有 + 重要提示
-for(const v of ['flow','orders','settings','history','tips']){
+for(const v of ['orders','settings','history','tips']){
   assert(css.includes(`[data-view=${v}]:before`),'折叠模式缺少图标：'+v);
 }
 assert(/\[data-view=tips\]:before\{content:'⚠'\}/.test(css),'「重要提示」折叠图标应为 ⚠');
 
-assert(live.includes("$('flowPagesWrap').hidden=v!=='flow'"),'“读取前 N 页”只应在流程页显示');
 // v0.9.205：撤回 0.9.202 的整页横向滚动限制（用户要求）
 assert(!/html,body\{overflow-x:hidden\}/.test(css),'不再强制整页禁止横向滚动');
 // 表格自适应宽度

@@ -26,7 +26,7 @@ const callB=msg=>new Promise(r=>ctxB.listener(msg,{url:'extension://index.html',
  assert(Date.now()-t0<5000,'必须在数秒内失败');
 
  const t1=Date.now();
- r=await callB({type:'prepare',order:{id:'JGKD2026092036825',status:'订单申请'}});
+ r=await callB({type:'prepare',order:{id:'JGKD2026000000003',status:'订单申请'}});
  assert(!r.ok);assert.match(r.error,/连续无响应/);assert.match(r.error,/尚未提交/);
  assert(Date.now()-t1<5000,'连续无响应也要快速停止');
  console.log('通过：注入调用卡死会在8秒超时；等待环节连续无响应后停止并明确标注尚未提交。');

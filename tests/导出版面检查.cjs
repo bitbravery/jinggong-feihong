@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 const {workbook}=require('../export.js');
 const live=fs.readFileSync(__dirname+'/../live.js','utf8');
 const header=['序号','单号','下单时间','物流信息','寄件人工号','寄件人姓名','寄件人电话','寄件校区地址','寄件宇楼地址','寄件房间号地址','寄件物品信息','收件人姓名','收件人电话','收件校区地址','收件地址宇楼','收件地址房间号','处理时间','处理人','读取范围内单号出现次数','原站序号'];
-const rows=[header,...Array.from({length:5},(_,i)=>header.map((_,j)=>j===1?'JGKD202600000000'+i:j===10?'很长的物品描述文字用于测试换行'.repeat(2):'样例'+(i+1)))];
+const rows=[header,...Array.from({length:5},(_,i)=>header.map((_,j)=>j===1?'JGKD2026000000009'+i:j===10?'很长的物品描述文字用于测试换行'.repeat(2):'样例'+(i+1)))];
 const bytes=Buffer.from(workbook(rows));
 const text=bytes.toString('utf8');
 

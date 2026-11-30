@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const order={id:'JGKD2026092036825'};let tabClicks=0,entryClicks=0,submitClicks=0;const keys=[];
+const order={id:'JGKD2026000000003'};let tabClicks=0,entryClicks=0,submitClicks=0;const keys=[];
 const serviceTab={innerText:'京工飞鸿两校快件系统',classList:{contains:()=>false},click(){tabClicks++;}};
 const entry={innerText:'物流状态调整单',closest:()=>null,getBoundingClientRect:()=>({height:20}),contains:()=>false,click(){entryClicks++;}};
 const oldTab={innerText:'物流状态调整单',closest:()=>({}),getBoundingClientRect:()=>({height:20}),click(){throw Error('不能复用旧表单标签');}};

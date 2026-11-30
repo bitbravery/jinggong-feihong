@@ -85,8 +85,6 @@ body.has-selection-bar #work{padding-bottom:96px}
 .settings-io{display:flex;gap:8px;margin:6px 0 12px}
 
 /* v0.9.44：流程读取范围对话框 */
-.flow-range{display:flex;gap:14px;margin:6px 0 10px}
-.flow-range label{display:flex;align-items:center;gap:6px}
 
 /* v0.9.50：原站消息提醒 */
 .notice-bar{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;margin:0 0 14px;padding:12px 16px;border:1px solid #cfe0ff;background:#f2f7ff;border-radius:12px;color:#1b3a63}
@@ -95,29 +93,16 @@ body.has-selection-bar #work{padding-bottom:96px}
 .notice-bar .notice-item small{display:block;margin-top:2px;color:#5b7ba6;font-size:12px}
 
 /* v0.9.68：读取控件贴合文字 */
-.read-pages input{width:40px;min-width:40px;padding:4px 2px;text-align:center}
-.read-pages{gap:3px}
-.read-pages .button{padding:5px 8px}
-.flow-date{gap:3px;margin-left:4px}
-.flow-date input{width:104px;min-width:104px;padding:4px 4px;font-size:12px}
-.flow-date .button{padding:5px 8px}
 .header-layout-controls .button{padding:6px 10px}
 
 /* v0.9.70：页数并入按钮 */
-.read-pages-btn{display:inline-flex;align-items:center;gap:2px;padding:6px 8px}
-.read-pages-btn input{width:34px;min-width:34px;border:0;background:transparent;padding:0 2px;text-align:center;font:inherit;color:inherit}
-.read-pages-btn input:focus{outline:1px solid var(--line);border-radius:4px}
 
 /* v0.9.71：日期框加宽、必要时换行不溢出 */
 .read-actions{flex-wrap:wrap;row-gap:6px;justify-content:flex-end}
-.read-pages #flowFrom,.read-pages #flowTo{width:128px;min-width:128px;padding:4px 6px}
 
 /* v0.9.72：读取区单行、控件贴合文字 */
 .read-actions{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-end;gap:5px}
 .read-actions .button{padding:6px 8px;font-size:12px}
-.read-pages-btn{padding:6px 6px}
-.read-pages-btn input{width:30px;min-width:30px}
-.read-pages #flowFrom,.read-pages #flowTo{width:112px;min-width:112px;padding:4px 4px;font-size:12px}
 
 /* v0.9.75：扩展内打印申请单 */
 .print-dialog{width:880px;max-width:96vw;padding:0;border:0;border-radius:12px}
@@ -148,11 +133,9 @@ body.has-selection-bar #work{padding-bottom:96px}
 /* v0.9.83：读取区不裁切、日期列收窄；预览表格字号 */
 .header-actions{max-width:none}
 .read-actions{flex-wrap:wrap;justify-content:flex-end;overflow:visible}
-.read-pages #flowFrom,.read-pages #flowTo{width:100px;min-width:100px}
 .print-form .pf-table th,.print-form .pf-table td{font-size:15px;padding:4px 8px}
 
 /* v0.9.84：精简流程页顶部 */
-#personTabs{display:none!important}
 
 /* v0.9.87：读取区强制单行，日期紧跟按钮 */
 .header-actions{max-width:none}
@@ -330,8 +313,6 @@ main{max-width:none}
 .region-tag.pending{background:#fff2d5;color:#896015}
 
 /* v0.9.211：已办页“实际状态回查”按钮 */
-#flowTools .flow-sync{margin:10px 0 2px}
-#flowTools .flow-sync[hidden]{display:none}
 
 /* v0.9.212：不同区域不同颜色 */
 .region-tag.north{background:#e6f0ff;color:#225fa6}
@@ -408,4 +389,6 @@ dialog{max-width:calc(94vw / var(--z,1));max-height:calc(100vh / var(--z,1) - 24
 .status.todo-status{background:#e8f0fe;color:#1558b0;font-weight:700}
 .row-actions .todo-approve{color:#146b59;font-weight:700}
 .row-actions .todo-reject{color:#b3261e}
+.row-actions .todo-collect{color:#1558b0;font-weight:700}
+.row-actions .verify-source{color:#1558b0;font-weight:700}
 .selection-bar .selection-mixed{color:#b3261e;font-size:12px;white-space:nowrap}

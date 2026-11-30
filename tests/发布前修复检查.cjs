@@ -49,9 +49,8 @@ assert(/try\{await requireComponent\(\);\}catch\(err\)\{toast\(err\.message,8000
 assert(live.includes('statusQueue.splice(0)'),'快速查询要逐个处理队列，不能整体清空');
 assert(!/快速查询[\s\S]{0,2000}statusQueue\.length=0/.test(live),'快速查询结束不能把新入队记录静默清掉');
 // 12) 流程部分读取失败要保留另一个分类；流程完整性不再谎报“近一个月”
-assert(live.includes("mergeParsed(e.partial.flatMap(p=>SourceMapping.normalize(p)),'flow',flowTab)"),'流程读取失败也要并入旧数据并保留其他分类');
-assert(live.includes('limited:true'),'流程读取要标记为“前 N 页/未完整”');
-assert(live.includes("currentView==='flow'&&s)$('scopeFooter')")&&live.includes("currentView==='flow'&&!lastReadError&&s)$('connection')"),'流程页读取状态用独立文案');
+
+
 // 13) 流程视图改状态只取当前分类，避免旧待办副本误拦截
-assert(live.includes("currentView!=='flow'||o.flow===flowTab"),'openChange 要按当前分类取记录');
+
 console.log('通过：开批保存保护、回读单号校验、快照分类、快速查询熔断/进度/队列、取消清理确认框、隐藏帧防重复提交、脏数据重提核对、前端 busy/错误提示/流程完整性。');

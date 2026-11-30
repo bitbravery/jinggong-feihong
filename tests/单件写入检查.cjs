@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),policy=require('../write-policy.js');
-assert(policy.allowed([{id:'JGKD2026092036825'},{id:'JGKD2026092036826'}]));for(const orders of [[],[{id:'bad'}],[{id:'JGKD1',duplicateOrder:true}],[{id:'JGKD1'},{id:'JGKD1'}]])assert(!policy.allowed(orders));
-let completionCalls=0,completeAt=0,neverComplete=false,listener,time=100000,submits=0,prepareCalls=0,duplicate=false,sourceOrder={id:'JGKD2026092036826',status:'订单申请',sender:'样例'};
+assert(policy.allowed([{id:'JGKD2026000000003'},{id:'JGKD2026000000004'}]));for(const orders of [[],[{id:'bad'}],[{id:'JGKD1',duplicateOrder:true}],[{id:'JGKD1'},{id:'JGKD1'}]])assert(!policy.allowed(orders));
+let completionCalls=0,completeAt=0,neverComplete=false,listener,time=100000,submits=0,prepareCalls=0,duplicate=false,sourceOrder={id:'JGKD2026000000004',status:'订单申请',sender:'样例'};
 const mapping={statuses:['订单申请','已揽件','发出/派送中','已送达','已签收'],normalize:s=>s.rows,fingerprint:o=>JSON.stringify([o.id,o.sender])};
 const ctx={importScripts(){},FeiHongWritePolicy:policy,SourceMapping:mapping,Date:{now:()=>time},chrome:{action:{onClicked:{addListener(){}}},runtime:{getURL:p=>'extension://'+p,onMessage:{addListener:fn=>listener=fn},sendMessage:async()=>{}},storage:{session:{get:async()=>({sourceTabId:1})}},tabs:{update:async()=>{} }},setTimeout:fn=>{time+=250;fn();}};
 vm.createContext(ctx);vm.runInContext(fs.readFileSync(__dirname+'/../worker.js','utf8'),ctx);

@@ -37,7 +37,7 @@ assert(/row\.currentStatus=r\.status;row\.via='exact';row\.checkedAt=formatTime/
 assert(/原站现为：/.test(live),'行内要显示原站现态');
 
 // 4) 连续查看不再卡在标签上
-const fo=worker.slice(worker.indexOf('async function formOrder'),worker.indexOf('async function framePaths'));
+const fo0=worker.indexOf('async function formOrder'),fo=worker.slice(fo0,worker.indexOf(String.fromCharCode(10)+'}',fo0));assert(fo.length>500&&!/async function/.test(fo.slice(20)),'只截 formOrder 本身');
 assert(!/throw Error\('[^']*关不掉/.test(fo),'查看状态不应再因残留标签直接失败');
 assert(/reuseTab/.test(fo),'关不掉时应复用现有标签');
 

@@ -17,10 +17,10 @@ const ctx={module:{exports:{}},window,top:window,document,
   MouseEvent:class{constructor(t,o){this.type=t;Object.assign(this,o);}}};
 vm.createContext(ctx);vm.runInContext(fs.readFileSync(__dirname+'/../source.js','utf8'),ctx);
 ctx.Date={now:()=>now};
-const act=ctx.module.exports.sourceAction,order={id:'JGKD2026092036825',status:'订单申请'};
+const act=ctx.module.exports.sourceAction,order={id:'JGKD2026000000003',status:'订单申请'};
 
 // 1) 残留上一单：清空重写，并标记 carried
-box.value='JGKD2026000000001';sets=[];keys=[];
+box.value='JGKD2026000000005';sets=[];keys=[];
 const stale=act({type:'prepare',order});
 assert(stale&&stale.prepared,'残留他单时应清空重写而不是拒绝');
 assert.equal(stale.carried,true,'应标记 carried（沿用了残留表单）');
