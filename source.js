@@ -188,7 +188,10 @@ function sourceAction(command){
    const token=startReadProbe();
    items[0].dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));items[0].dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));items[0].click();return {pageSizeSelected:true,requestedSize,token};
  }
+  // v1.0.45：沿祖先 frameElement 逐层检查可见性（新版待办/已办各是一个门户标签，即使某页 0 行也能可靠识出后台隐藏帧；顶层或单测无 frameElement 时返回 null）
+  const fhFrameShown=()=>{try{if(!window.frameElement)return null;let w=window;while(w&&w!==w.top){const fe=w.frameElement;if(!fe)break;const r=fe.getBoundingClientRect();if(!(r.width>0&&r.height>0))return false;try{const cs=w.parent&&w.parent.getComputedStyle&&w.parent.getComputedStyle(fe);if(cs&&(cs.display==='none'||cs.visibility==='hidden'))return false;}catch{}if(!w.parent||w.parent===w)break;w=w.parent;}return true;}catch{return null;}};
   if(command.type==='flowTab'){
+    if(fhFrameShown()===false)return null;
     {const r=document.querySelector('tr[id^="line_"],tr.mini-grid-row');if(r&&r.offsetHeight===0)return null;}
     const name=command.flowTab;
     const pick=n=>{
@@ -211,8 +214,33 @@ function sourceAction(command){
     if(!el)return {waiting:true,candidates:0,active};
     el.click();return {waiting:true,clicked:true,active,from:active};
   }
+ // v1.0.45：新版原站把【流程】拆成「寄件申请信息单-待办」「寄件申请信息单-已办」两个门户标签（底层页面不变）。
+ // flowSplitTab 只在门户确实有新版流程标签时点对应分类的门户标签；旧版原站（splitTabs=0）什么都不点，交给列表页里的 flowTab。
+ const fhFlowSplit=flowTab=>{
+  const norm=s=>String(s||'').replace(/\s+/g,'');
+  const tabs=Array.from(document.querySelectorAll('.mini-tab'));
+  const SPLIT=/^寄件申请信息单.{0,3}(待办|已办|抄送给我|抄送)$/;
+  const split=tabs.filter(t=>SPLIT.test(norm(text(t))));
+  const isAct=t=>t.classList.contains('mini-tab-active');
+  const want=flowTab?split.find(t=>{const m=norm(text(t)).match(SPLIT);return m&&(m[1]===flowTab||(m[1]==='抄送'&&flowTab==='抄送给我'));}):(split.find(isAct)||split[0]);
+  return {norm,tabs,split,isAct,want};
+ };
+ if(command.type==='flowSplitTab'){
+   if(window!==top)return null;
+   const {norm,split,isAct,want}=fhFlowSplit(command.flowTab);
+   if(!want)return {navigated:false,split:false,splitTabs:split.length};
+   if(command.force||!isAct(want))want.click();
+   return {navigated:true,split:true,tab:norm(text(want))};
+ }
  if(command.type==='navigate'){
    if(window!==top)return null;
+   if(command.kind==='flow'){
+    const {norm,tabs,split,isAct,want}=fhFlowSplit(command.flowTab);
+    const old=tabs.find(t=>norm(text(t))==='【流程】');
+    const tab=want||old;
+    if(!tab)return {error:command.flowTab&&split.length?'原站尚未打开“寄件申请信息单-'+command.flowTab+'”标签，请先在原站（任务中心）打开它。':'原站尚未打开“【流程】”（新版原站为“寄件申请信息单-待办/已办”）标签，请先在原站打开它。'};
+    if(command.force||!isAct(tab))tab.click();return {navigated:true,split:tab!==old,tab:norm(text(tab))};
+   }
    const label=command.kind==='query'?'快件查询':command.kind==='service'?'京工飞鸿两校快件系统':command.kind==='form'?'物流状态调整单':'【流程】';
    const norm=s=>String(s||'').replace(/\s+/g,'');
  const tab=Array.from(document.querySelectorAll('.mini-tab')).find(t=>{const v=norm(text(t));return v===norm(label)||(command.kind==='service'&&/^京工飞鸿两校(?:区)?快件系统$/.test(v));});
@@ -314,7 +342,7 @@ function sourceAction(command){
     const p=location.pathname;
     if(!/List\.htm$/i.test(p))return null;
     // v1.0.17：隐藏的分类页（待办/已办/抄送三张页面只显示一张）不动手，避免同一单开两个详情
-    try{if(window.frameElement){const fr=window.frameElement.getBoundingClientRect();if(!(fr.height>0))return null;}}catch{}
+    if(fhFrameShown()===false)return null;
     const id=String(command.id||'');
     const norm=s=>String(s||'').replace(/\s+/g,'');
     const rows=Array.from(document.querySelectorAll('tr[id^="line_"],tr.mini-grid-row'));
@@ -502,19 +530,21 @@ function sourceAction(command){
   // 找各步要点的东西（只找不点）；返回 null 表示本帧不相关
   const sLocate=target=>{
    if(!sFrameVis())return null;
-   if(target==='todoCount'){
+   if(target==='todoCount'||target==='doneCount'){
+     // v1.0.45：新版原站（任务中心）点“待办/已办”数字分别打开「寄件申请信息单-待办/已办」两个标签；doneCount 找“已办”右边的数字
+     const want=target==='todoCount'?'待办':'已办';
     // 工作台“我的待办”：寄件申请信息单 这一行里，“待办”右边的数字
     for(const name of sOwn(/^寄件申请信息单$/,12)){
      let row=name;for(let i=0;i<6&&row;i++){row=row.parentElement;if(row&&/待办/.test(text(row))&&/已办/.test(text(row)))break;}
      if(!row)continue;
-     const label=Array.from(row.querySelectorAll('*')).find(el=>sN(text(el))==='待办'&&sVis(el)&&!Array.from(el.children).some(c=>sN(text(c))==='待办'));
+     const label=Array.from(row.querySelectorAll('*')).find(el=>sN(text(el))===want&&sVis(el)&&!Array.from(el.children).some(c=>sN(text(c))===want));
      if(!label)continue;
      const lr=label.getBoundingClientRect();
      const nums=Array.from(row.querySelectorAll('*')).filter(el=>/^\d+\+?$/.test(sN(text(el)))&&sVis(el)&&!Array.from(el.children).some(c=>/^\d+\+?$/.test(sN(text(c))))).map(el=>({el,r:el.getBoundingClientRect()})).filter(n=>n.r.left>=lr.right-4&&Math.abs((n.r.top+n.r.bottom)/2-(lr.top+lr.bottom)/2)<20).sort((a,b)=>a.r.left-b.r.left);
      const el=nums.length?nums[0].el:label;
-     return {el,sample:'待办 '+(nums.length?sN(text(nums[0].el)):'(未见数字，点“待办”)')};
+     return {el,sample:want+' '+(nums.length?sN(text(nums[0].el)):'(未见数字，点“'+want+'”)')};
     }
-    return /我的待办/.test(text(document.body))?{missing:'“我的待办”里没看到“寄件申请信息单”这一行'}:null;
+    return /我的待办|任务中心/.test(text(document.body))?{missing:'“我的待办”里没看到“寄件申请信息单”这一行（或这一行没有“'+want+'”）'}:null;
    }
    if(target==='serviceCard'){
     const head=sOwn(/^我的服务$/,8)[0];
@@ -585,8 +615,8 @@ function sourceAction(command){
   // 失败诊断：每个看得见的帧有哪些关键字、各目标找没找到
   if(command.type==='stdDiag'){
    const body=document.body?text(document.body):'';
-   const marks=['我的待办','寄件申请信息单','我的服务','京工飞鸿两','业务管理中心','京工飞鸿两校快件','快件查询'].filter(k=>body.includes(k));
-   const found=['todoCount','serviceCard','centerButton','packageCard','queryCard'].map(t=>{try{const h=sLocate(t);return h&&h.el?t+'√':null;}catch{return null}}).filter(Boolean);
+   const marks=['我的待办','任务中心','寄件申请信息单','我的服务','京工飞鸿两','业务管理中心','京工飞鸿两校快件','快件查询'].filter(k=>body.includes(k));
+   const found=['todoCount','doneCount','serviceCard','centerButton','packageCard','queryCard'].map(t=>{try{const h=sLocate(t);return h&&h.el?t+'√':null;}catch{return null}}).filter(Boolean);
    return {stdDiag:true,top:window===top,path:location.pathname.split('/').pop(),visible:sFrameVis(),ready:document.readyState,marks,found};
   }
   // v1.0.23 诊断（不改行为）：原站标签页此刻在前台还是后台、已在后台多久。
@@ -867,7 +897,7 @@ function sourceAction(command){
     const p=location.pathname;
     if(!/List\.htm$/i.test(p))return null;
     // 只在正在显示的分类页里操作：隐藏的待办/已办/抄送页也会收到这条命令
-    try{if(window.frameElement){const fr=window.frameElement.getBoundingClientRect();if(!(fr.height>0))return null;}}catch{}
+    if(fhFrameShown()===false)return null;
     const vis=el=>{try{const r=el.getBoundingClientRect();return r.height>0&&r.width>0;}catch{return false}};
     const rowIds=()=>Array.from(document.querySelectorAll('tr[id^="line_"],tr.mini-grid-row')).map(r=>r.id).join(',');
     const label=Array.from(document.querySelectorAll('td,th,label,span,div')).find(el=>/发起日期/.test(text(el))&&vis(el));
@@ -908,13 +938,11 @@ function sourceAction(command){
     return {queried:true,via:'enter',before};
   }
   if(command.type==='flowRowIds'){
-    if(!/List\.htm$/i.test(location.pathname))return null;
-    try{if(window.frameElement){const fr=window.frameElement.getBoundingClientRect();if(!(fr.height>0))return null;}}catch{}
+    if(!/List\.htm$/i.test(location.pathname)||fhFrameShown()===false)return null;
     return {ids:Array.from(document.querySelectorAll('tr[id^="line_"],tr.mini-grid-row')).map(r=>r.id).join(',')};
   }
   if(command.type==='flowQueryDump'){
-    if(!/List\.htm$/i.test(location.pathname))return null;
-    try{if(window.frameElement){const fr=window.frameElement.getBoundingClientRect();if(!(fr.height>0))return null;}}catch{}
+    if(!/List\.htm$/i.test(location.pathname)||fhFrameShown()===false)return null;
     const vis=el=>{try{const r=el.getBoundingClientRect();return r.height>0&&r.width>0;}catch{return false}};
     const label=Array.from(document.querySelectorAll('td,th,label,span,div')).find(el=>/发起日期/.test(text(el))&&vis(el));
     const box=label?(label.closest('tr')||label.parentElement):(Array.from(document.querySelectorAll('td,th,label,span,div')).find(el=>/展开查询|收起/.test(text(el))&&vis(el))||null);
@@ -923,6 +951,7 @@ function sourceAction(command){
     return {queryDump:true,path:String(location.pathname.split('/').pop()),html:box?String(box.outerHTML||'').replace(/\s+/g,' ').slice(0,700):'',els:els.slice(0,40)};
   }
  if(command.type==='flowSelect'){
+   if(fhFrameShown()===false)return null;
    {const g=document.querySelector('tr[id^="line_"],tr.mini-grid-row');if(g&&g.offsetHeight===0)return null;}
    const rows=Array.from(document.querySelectorAll('tr[id^="line_"],tr.mini-grid-row'));
    if(!rows.length)return {waiting:true};
@@ -956,12 +985,14 @@ function sourceAction(command){
    return {selected:on(),via,found:true,hasMask:!!mask,hasInput:!!input};
   }
  if(command.type==='flowClearSelection'){
+   if(fhFrameShown()===false)return null;
    {const g=document.querySelector('tr[id^="line_"],tr.mini-grid-row');if(g&&g.offsetHeight===0)return null;}
    let n=0;
    for(const r of Array.from(document.querySelectorAll('tr[id^="line_"],tr.mini-grid-row'))){const cb=r.querySelector('input[type=checkbox]');if(cb&&cb.checked){cb.click();n++;}}
    return {cleared:n};
  }
  if(command.type==='flowCheckedCount'){
+   if(fhFrameShown()===false)return null;
    {const g=document.querySelector('tr[id^="line_"],tr.mini-grid-row');if(g&&g.offsetHeight===0)return null;}
    let n=0;
    for(const r of Array.from(document.querySelectorAll('tr[id^="line_"],tr.mini-grid-row'))){
@@ -972,6 +1003,7 @@ function sourceAction(command){
    return {checked:n};
   }
  if(command.type==='flowToolbar'){
+   if(fhFrameShown()===false)return null;
    {const g=document.querySelector('tr[id^="line_"],tr.mini-grid-row');if(g&&g.offsetHeight===0)return null;}
    const label=command.label;
    const els=Array.from(document.querySelectorAll('button,a,span,div')).filter(e=>text(e).trim()===label&&e.getBoundingClientRect().height>0);
@@ -980,6 +1012,7 @@ function sourceAction(command){
    inner[0].click();return {clicked:true};
  }
  if(command.type==='flowMenu'){
+   if(fhFrameShown()===false)return null;
    {const g=document.querySelector('tr[id^="line_"],tr.mini-grid-row');if(g&&g.offsetHeight===0)return null;}
    const label=command.label;
    const els=Array.from(document.querySelectorAll('a,li,span,div,button')).filter(e=>text(e).trim()===label&&e.getBoundingClientRect().height>0);
@@ -1002,7 +1035,7 @@ function sourceAction(command){
  }
  if(command.type==='flowFirstPage'){
    const p=location.pathname;
-   if(!/List\.htm$/i.test(p))return null;
+   if(!/List\.htm$/i.test(p)||fhFrameShown()===false)return null;
    {const g=document.querySelector('tr[id^="line_"],tr.mini-grid-row');if(g&&g.offsetHeight===0)return null;}
    const pager=document.querySelector('.mini-pager');
    if(!pager)return {error:'未找到分页控件。'};
@@ -1020,7 +1053,7 @@ function sourceAction(command){
  }
  if(command.type==='flowNext'){
    const p=location.pathname;
-   if(!/List\.htm$/i.test(p))return null;
+   if(!/List\.htm$/i.test(p)||fhFrameShown()===false)return null;
    {const g=document.querySelector('tr[id^="line_"],tr.mini-grid-row');if(g&&g.offsetHeight===0)return null;}
    const pager=document.querySelector('.mini-pager');
    if(!pager)return {error:'未找到原站分页控件。'};
@@ -1036,8 +1069,7 @@ function sourceAction(command){
    const file=location.pathname.split('/').pop();
    const tab=/^toDoList\.htm$/i.test(file)?'待办':/^haveToDoList\.htm$/i.test(file)?'已办':/^makeCopeList\.htm$/i.test(file)?'抄送给我':'';
    if(!tab)return null;
-   let visible=null;try{if(window.frameElement){const r=window.frameElement.getBoundingClientRect();visible=r.height>0&&r.width>0;}}catch{}
-   return {flowWhere:true,file,tab,visible};
+   return {flowWhere:true,file,tab,visible:fhFrameShown()};
  }
  // 诊断专用（只读）：流程列表页当前状态的完整快照，供「诊断」显示
  if(command.type==='flowProbe'){
@@ -1089,7 +1121,7 @@ function sourceAction(command){
     const bodyRows=pickRows();
    if(kind==='flow'){
     // v1.0.17：0 行的分类页无法靠行高判断是否隐藏，先看所在框架高度（现场诊断确认显示中的分类页框架高度 >0，其余为 0）
-    try{if(window.frameElement){const fr=window.frameElement.getBoundingClientRect();if(!(fr.height>0))return {hiddenFrame:true,path,size:[0,0]};}}catch{}
+    if(fhFrameShown()===false)return {hiddenFrame:true,path,size:[0,0]};
     const h=bodyRows.length?(bodyRows[0].offsetHeight===undefined?1:bodyRows[0].offsetHeight):(document.querySelector('body')?1:1);if(!(h>0))return {hiddenFrame:true,path,size:[0,0]};}
     const rows=bodyRows.map(r=>Array.from(r.children).map(text));
    if(rows.some(row=>row.length!==headers.length))return {error:'表头与数据列数不一致，停止读取，防止字段错位。'};
@@ -1147,7 +1179,7 @@ function sourceAction(command){
    const isQuery=path.endsWith('/queryResult.htm')&&params.get('queryCode')==='8y4xbat8bd5dygdtw7ncbwcayenmnckt';
    const isFlow=/(ToDo|Done|Copy)List\.htm$/i.test(path)&&params.get('flowId')==='8a8082dc7fdeefce017ffdbfb7ec4c15';
    if(command.kind==='flow'&&!isFlow||command.kind!=='flow'&&!isQuery)return null;
-   if(command.kind==='flow'){const r=document.querySelector('tr[id^="line_"],tr.mini-grid-row');if(r&&r.offsetHeight===0)return null;}
+   if(command.kind==='flow'){if(fhFrameShown()===false)return null;const r=document.querySelector('tr[id^="line_"],tr.mini-grid-row');if(r&&r.offsetHeight===0)return null;}
    // 翻页只要求当前帧是流程列表，分类由调用方命名。
    const pager=document.querySelector('.mini-pager'),page=Number(pager?.querySelector('.mini-pager-num')?.value);
    const summary=text(document.body).match(/每页\s*(\d+)\s*条[，,]?\s*共\s*(\d+)\s*条/);

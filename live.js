@@ -165,7 +165,7 @@ function refreshNote(m){if(m.kept)return '这次读到的列表是空的，可�
 // v1.0.22：所有读取都用本次结果刷新（见 mergeParsed）
 function setSnapshot(s){return setSnapshotExtra(s);}
 function mergeSnapshot(s){return setSnapshotExtra(s,{singlePage:true});}
-async function requireComponent(){const c=await request({type:'hello'});if(!c||!c.recentRead||c.version!=='1.0.44')throw Error('后台版本不匹配（'+((c&&c.version)||'未知')+'）：请在 Edge 扩展管理页重新加载扩展，再从原站点击红色飞鸿图标重新连接。');}
+async function requireComponent(){const c=await request({type:'hello'});if(!c||!c.recentRead||c.version!=='1.0.45')throw Error('后台版本不匹配（'+((c&&c.version)||'未知')+'）：请在 Edge 扩展管理页重新加载扩展，再从原站点击红色飞鸿图标重新连接。');}
 async function read(){
  if(todoActive()){readTodoNow();return;}
  if(busy||portalInUse())return;try{await requireComponent();}catch(err){toast(err.message,8000);return;}lastReadError='';lastReadIds=null;readProgress={rows:0,total:null,page:0,pages:1,percent:null,started:performance.now(),note:'读取当前页'};busy=true;render();$('readSource').textContent='正在读取…';$('bulkProgress').hidden=false;$('bulkBar').hidden=false;$('cancelBulk').textContent='停止读取';$('cancelBulk').disabled=true;$('bulkText').textContent='正在读取原站当前页…';$('bulkCount').textContent='已查询 0 条 · 等待当前页返回';$('bulkElapsed').textContent='';$('bulkBar').removeAttribute('value');drawReadProgress();
@@ -519,6 +519,7 @@ $('campusSwitch').onclick=e=>{const b=e.target.closest('[data-campus]');if(!b||b
 $('confirmCampus').onclick=()=>{if(!pendingCampus||busy)return;campus=pendingCampus;pendingCampus=null;localPage=1;activeColumn='all';activeColumns=new Set(['all']);selected.clear();$('direction').value='all';$('region').value='all';save();$('campusDialog').close();render();};
 for(const id of ['cancelCampus','closeCampus'])$(id).onclick=()=>{pendingCampus=null;$('campusDialog').close();};
 // v1.0.29：一键把原站收拾成标准四标签（工作台、【流程】、快件查询、京工飞鸿两校快件系统）。
+// v1.0.45：新版原站为任务中心、寄件申请信息单-待办、寄件申请信息单-已办、快件查询、京工飞鸿两校快件系统五个；成功提示按后台返回的实际标签显示。
 // 过程中原站切到前台（工作台下方区块要滚动才加载，后台标签页可能不渲染）；结束后切回扩展。
 const STANDARD_DONE='原站标准页面已打开：工作台、【流程】、快件查询、京工飞鸿两校快件系统';
 async function openStandardPages(){
@@ -534,9 +535,9 @@ async function openStandardPages(){
   const sec=Number.isFinite(r.seconds)?'，用时 '+r.seconds+' 秒':'';
   const extra=r.already?'（原来就是这四个，没有开关任何标签'+sec+'）':('（'+(r.opened&&r.opened.length?'新打开 '+r.opened.join('、'):'没有新开')+(r.closed?'，关掉 '+r.closed+' 个多余标签':'')+sec+'）');
   if(r.trail&&r.trail.length)try{console.info('[京工飞鸿] 打开原站标准页面过程：\n'+r.trail.join('\n'));}catch{}
-  $('bulkText').textContent=STANDARD_DONE+extra;$('bulkCount').textContent='原站标准页面已就绪';
+  const done=Array.isArray(r.tabs)&&r.tabs.length?'原站标准页面已打开：'+r.tabs.join('、'):STANDARD_DONE;$('bulkText').textContent=done+extra;$('bulkCount').textContent='原站标准页面已就绪';
   const c=$('connection');if(c)c.textContent='原站标准页面已就绪';
-  toast(STANDARD_DONE+extra,8000);
+  toast(done+extra,8000);
  }catch(e){
   $('bulkText').textContent='打开原站标准页面失败——'+e.message;$('bulkCount').textContent='打开原站标准页面失败';
   const c=$('connection');if(c)c.textContent='打开原站标准页面失败';

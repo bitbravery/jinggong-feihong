@@ -2,7 +2,7 @@ importScripts('source.js');
 importScripts('write-policy.js');
 importScripts('mapping.js');
 importScripts('date-range.js');
-const COMPONENT_VERSION = '1.0.44';
+const COMPONENT_VERSION = '1.0.45';
 // Every write requires a unique source record and matching form fields.
 const WRITES_ENABLED = true;
 chrome.action.onClicked.addListener(async tab=>{
@@ -16,7 +16,19 @@ async function run(command){
  if(result.timeout)return [{timeout:true,command:command.type}];
  return result.map(r=>r.result).filter(Boolean);
 }
-async function navigate(kind){const out=await run({type:'navigate',kind});if(out.some(r=>r.timeout))throw Error('原站页面无响应（8秒），已停止本次操作；原站尚未提交。');const fail=out.find(r=>r.error);if(fail)throw Error(fail.error);}
+async function navigate(kind,flowTab){const out=await run({type:'navigate',kind,flowTab});if(out.some(r=>r.timeout))throw Error('原站页面无响应（8秒），已停止本次操作；原站尚未提交。');const fail=out.find(r=>r.error);if(fail)throw Error(fail.error);return out;}
+// v1.0.45：新版原站把【流程】拆成「寄件申请信息单-待办」「寄件申请信息单-已办」两个门户标签。门户里有对应分类的新版标签就直接点它（返回 true）；
+// 没有（旧版原站）时什么都不点、返回 false，由原来的“点列表页里的待办/已办”接着做。
+async function clickSplitFlowTab(flowTab,force){
+ try{
+  const out=await run({type:'flowSplitTab',flowTab,force:!!force});
+  const r=out.find(x=>x&&x.navigated!==undefined)||{};
+  if(r.navigated&&r.split)return true;
+  // 是新版原站（有别的「寄件申请信息单-…」标签），但目标分类的标签没开：直接说清楚，不白等
+  if(r.splitTabs>0)throw Object.assign(Error('原站没有打开“寄件申请信息单-'+flowTab+'”标签，请先在原站任务中心打开它（或点侧栏「打开原站标准页面」），再试一次。'),{noSplit:true});
+  return false;
+ }catch(e){if(e.noSplit)throw e;return false;}
+}
 async function formActive(){try{const out=await run({type:'formActive'});return out.some(r=>r&&r.formActive);}catch{return false;}}
 // 门户标签必须真的切到“物流状态调整单”，否则填单号/提交都发生在看不见的旧页面上
 async function ensureFormActive(stage){
@@ -31,7 +43,7 @@ async function ensureFormActive(stage){
 // v0.9.219：按用户 2026-11-02 定的规则——每个操作前先看门户上方标签是不是正确页面。
 // 不是正确页面时：等 0.1 秒 → 关掉残留的“物流状态调整单”（保存中绝不关，会卡门户）→ 点回正确标签 → 再继续下一步。
 // 切标签只在这里做；注入层只报告“自己是不是前台”，绝不自己点标签，避免来回抢标签把门户卡死。
-const PAGE_KINDS={form:{re:/物流状态调整单/,label:'物流状态调整单'},service:{re:/京工飞鸿两校(?:区)?快件系统/,label:'京工飞鸿两校快件系统'},query:{re:/快件查询/,label:'快件查询'},flow:{re:/【流程】/,label:'【流程】'}};
+const PAGE_KINDS={form:{re:/物流状态调整单/,label:'物流状态调整单'},service:{re:/京工飞鸿两校(?:区)?快件系统/,label:'京工飞鸿两校快件系统'},query:{re:/快件查询/,label:'快件查询'},flow:{re:/【流程】|^寄件申请信息单.{0,3}(?:待办|已办|抄送)/,label:'【流程】'}};
 const tabText=t=>String(t||'').replace(/\s+/g,'');
 async function readPortalState(){
  const out=await run({type:'portalState'});
@@ -118,16 +130,29 @@ async function formOrder(id){
 }
 
 // —— v1.0.29：打开原站标准页面（按用户 2026-11-20 的录屏和图文教程重做，旧 v0.9.216 编排整体弃用）——
-// 最终只留四个标签：工作台、【流程】、快件查询、京工飞鸿两校（区）快件系统，各一个。
+// 最终只留四个标签：工作台、【流程】、快件查询、京工飞鸿两校（区）快件系统，各一个（新版原站见下方 v1.0.45 说明）。
 // 只关多余/重复的，只开缺的；已经标准时再点什么都不动（幂等）。
 // 打开路径（与人工操作一致）：
 //  【流程】：工作台 → 我的待办 → 寄件申请信息单 行的“待办”数字
 //  快件查询：工作台 → 下滑 → 「业务管理中心 »」 → 京工飞鸿两校快件 卡片 → 快件查询 卡片，再关掉两个临时标签
 //  京工飞鸿两校快件系统：工作台 → 我的服务 → 「京工飞鸿两…」卡片
 // 原站点这些入口时可能整页跳转（录屏里页面会整片变白），所以每次都重新注入、读不到就下一轮再读，不依赖同一个页面对象。
-const STD_TABS=[{name:'工作台',re:/^工作台$/},{name:'【流程】',re:/^【流程】$/},{name:'快件查询',re:/^快件查询$/},{name:'京工飞鸿两校快件系统',re:/^京工飞鸿两校(?:区)?快件系统$/}];
+// v1.0.45：新版原站（2026-12）新增“任务中心”，把【流程】拆成“寄件申请信息单-待办”“寄件申请信息单-已办”两个标签，功能和底层页面不变。
+// 新旧两版都认：标签栏里有新版流程标签、或有“任务中心”时按新版标准标签整理（工作台与任务中心同时打开时各自最多保留一个，不误关）；否则仍按旧版四个。
+const FLOW_TODO='寄件申请信息单-待办',FLOW_DONE='寄件申请信息单-已办',HOME_KEYS=['工作台','任务中心'];
+const STD_TABS=[{name:'工作台',re:/^工作台$/},{name:'任务中心',re:/^任务中心$/},{name:'【流程】',re:/^【流程】$/},{name:FLOW_TODO,re:/^寄件申请信息单.{0,3}待办$/},{name:FLOW_DONE,re:/^寄件申请信息单.{0,3}已办$/},{name:'快件查询',re:/^快件查询$/},{name:'京工飞鸿两校快件系统',re:/^京工飞鸿两校(?:区)?快件系统$/}];
+const FLOW_KEYS=['【流程】',FLOW_TODO,FLOW_DONE];
 const stdKey=t=>{const s=String(t||'').replace(/\s+/g,'');const k=STD_TABS.find(x=>x.re.test(s));return k?k.name:'';};
-const stdIs=(t,name)=>stdKey(t.text)===name||t.text===name;
+const stdIs=(t,name)=>Array.isArray(name)?name.some(n=>stdIs(t,n)):(stdKey(t.text)===name||t.text===name);
+const stdRaw=t=>String(t&&t.text||'').replace(/\s+/g,'');
+// 是不是新版原站：有新版流程标签；或有“任务中心”且没有旧版的“【流程】”
+const stdNewSite=tabs=>!!tabs&&(tabs.some(t=>stdIs(t,[FLOW_TODO,FLOW_DONE]))||(tabs.some(t=>stdKey(t.text)==='任务中心')&&!tabs.some(t=>stdKey(t.text)==='【流程】')));
+const stdHomes=tabs=>{const hs=HOME_KEYS.filter(h=>(tabs||[]).some(t=>stdKey(t.text)===h));return hs.length?hs:['任务中心'];};
+const stdNames=tabs=>stdNewSite(tabs)?[...stdHomes(tabs),FLOW_TODO,FLOW_DONE,'快件查询','京工飞鸿两校快件系统']:['工作台','【流程】','快件查询','京工飞鸿两校快件系统'];
+const stdShow=tabs=>stdNames(tabs);
+// 一组标准页面是否齐了：【流程】这一组在新版原站要待办、已办两个标签都在
+const stdHas=(ts,name)=>name==='【流程】'?(stdNewSite(ts)?[FLOW_TODO,FLOW_DONE].every(n=>ts.some(t=>stdIs(t,n))):ts.some(t=>stdIs(t,'【流程】'))):ts.some(t=>stdIs(t,name));
+const stdGroup=n=>FLOW_KEYS.includes(n)?'【流程】':n;
 function standardStage(text){try{chrome.runtime.sendMessage({type:'standardStage',text}).catch(()=>{});}catch{}}
 let stdLastError='';
 async function stdExec(command,frameIds){
@@ -152,9 +177,9 @@ async function stdWaitTabs(pred,label,budget=30000){
 }
 // 计划：每种标准标签留第一个，其余（计划外的、重复的）都要关；缺哪个开哪个
 function stdPlan(tabs){
- const seen=new Set(),close=[];
- tabs.forEach((t,i)=>{const k=stdKey(t.text);if(k&&!seen.has(k)){seen.add(k);return;}close.push({index:i,text:t.text,closable:t.closable});});
- return {close,missing:STD_TABS.map(x=>x.name).filter(n=>!seen.has(n))};
+ const need=stdNames(tabs),seen=new Set(),close=[];
+ tabs.forEach((t,i)=>{const k=stdKey(t.text);if(k&&need.includes(k)&&!seen.has(k)){seen.add(k);return;}close.push({index:i,text:t.text,closable:t.closable});});
+ return {close,missing:need.filter(n=>!seen.has(n))};
 }
 // 过程记录：每个动作带秒数，成功/失败都附上，方便找出慢在哪、卡在哪
 let stdT0=0,stdTrail=[];
@@ -255,21 +280,22 @@ async function stdClickTarget(target,label,budget=25000,done){
 // 点入口 → 等新标签出现。原站整页跳转（暂时读不到标签栏）时只等、不重复点，最多等 45 秒；
 // 只有页面完全没反应（没跳转、10 秒内也没出现新标签）才再点一次——避免多开一个重复标签。
 async function stdOpenVia(target,label,tabName){
+ const tn=Array.isArray(tabName)?tabName.join('”或“'):tabName;
  for(let i=0;i<2;i++){
   const has=ts=>ts.some(t=>stdIs(t,tabName));
   const c=await stdClickTarget(target,label,25000,has);
-  if(c.already){stdNote('“'+tabName+'”已出现');return;}
+  if(c.already){stdNote('“'+tn+'”已出现');return;}
   stdNote('点'+label+(c.sample?'（'+c.sample+'）':''));
   const t0=Date.now();let reloading=false;
   while(Date.now()-t0<(reloading?45000:10000)){
    const ts=await stdTabs();
    if(!ts){if(!reloading)stdNote('原站整页跳转中，等它加载');reloading=true;}
-   else if(ts.some(t=>stdIs(t,tabName))){stdNote('“'+tabName+'”已出现（'+stdSec(Date.now()-t0)+' 秒）');return;}
+   else if(ts.some(t=>stdIs(t,tabName))){stdNote('“'+tn+'”已出现（'+stdSec(Date.now()-t0)+' 秒）');return;}
    await pause(150);
   }
-  stdNote('“'+tabName+'”'+stdSec(Date.now()-t0)+' 秒没出现'+(i?'':'，再点一次'));
+  stdNote('“'+tn+'”'+stdSec(Date.now()-t0)+' 秒没出现'+(i?'':'，再点一次'));
  }
- throw Error('点了'+label+'，但“'+tabName+'”标签一直没有出现');
+ throw Error('点了'+label+'，但“'+tn+'”标签一直没有出现');
 }
 async function stdDiagText(){
  try{
@@ -278,16 +304,35 @@ async function stdDiagText(){
   return vis.map(f=>(f.top?'顶层':'')+(f.path||'/')+(f.ready!=='complete'?'('+f.ready+')':'')+'：'+(f.marks.join('/')||'无关键字')+(f.found.length?'；能找到 '+f.found.join(','):'')).join('｜').slice(0,700)||'没有看得见的页面';
  }catch(e){return '诊断失败：'+e.message;}
 }
+// 激活首页标签：流程入口优先去“任务中心”（没有就去“工作台”），服务/查询入口优先去“工作台”（没有就去“任务中心”）
+async function stdActivateHome(prefer='工作台'){
+ const ts=await stdWaitTabs(x=>x.some(t=>stdIs(t,HOME_KEYS)),'门户里没有“工作台”或“任务中心”标签',10000);
+ const pick=ts.some(t=>stdIs(t,prefer))?prefer:HOME_KEYS.find(h=>ts.some(t=>stdIs(t,h)));
+ return stdActivate(pick);
+}
 // 三个标准页面各自的打开方法（与人工操作一致）
 const STD_OPEN={
- '【流程】':{title:'从工作台“我的待办”点“待办”数字，打开【流程】',async run(){
-  await stdActivate('工作台');
+ '【流程】':{title:'从工作台“我的待办”点“待办”数字，打开【流程】（新版原站：在任务中心点“待办”“已办”数字，打开寄件申请信息单-待办、已办）',async run(){
+  await stdActivateHome('任务中心');
   await stdExec({type:'stdScroll',to:'top'});
-  await stdOpenVia('todoCount','“我的待办”里寄件申请信息单的“待办”数字','【流程】');
+  let ts=await stdWaitTabs(()=>true,'读不到门户标签栏',10000);
+  // 旧版点“待办”数字开出【流程】，新版开出“寄件申请信息单-待办”，哪个出现都算打开了
+  if(!ts.some(t=>stdIs(t,['【流程】',FLOW_TODO]))){
+   await stdOpenVia('todoCount','“我的待办”里寄件申请信息单的“待办”数字',['【流程】',FLOW_TODO]);
+   ts=await stdWaitTabs(()=>true,'读不到门户标签栏',10000);
+  }
+  // 新版原站还要再开“寄件申请信息单-已办”：先等待办页加载完、稳住，再回任务中心点“已办”数字
+  if(stdNewSite(ts)&&!ts.some(t=>stdIs(t,FLOW_DONE))){
+   if(ts.some(t=>stdIs(t,FLOW_TODO)))await stdSettle(FLOW_TODO);
+   standardStage('在任务中心点寄件申请信息单的“已办”数字');
+   await stdActivateHome('任务中心');
+   await stdExec({type:'stdScroll',to:'top'});
+   await stdOpenVia('doneCount','“我的待办”里寄件申请信息单的“已办”数字',FLOW_DONE);
+  }
   return 0;
  }},
  '快件查询':{title:'打开快件查询（业务管理中心 → 京工飞鸿两校快件 → 快件查询），再关掉这两个临时标签',async run(){
-  await stdActivate('工作台');
+  await stdActivateHome('工作台');
   standardStage('下滑工作台，点「业务管理中心 »」');
   await stdOpenVia('centerButton','工作台下方的「业务管理中心 »」','业务管理中心');
   await stdActivate('业务管理中心');
@@ -300,7 +345,7 @@ const STD_OPEN={
   return stdCloseTemp();
  }},
  '京工飞鸿两校快件系统':{title:'从工作台“我的服务”打开京工飞鸿两校快件系统',async run(){
-  await stdActivate('工作台');
+  await stdActivateHome('工作台');
   standardStage('在工作台找到“我的服务”，点「京工飞鸿两…」');
   await stdOpenVia('serviceCard','“我的服务”里的「京工飞鸿两…」卡片','京工飞鸿两校快件系统');
   return 0;
@@ -317,13 +362,13 @@ async function openStandardPages(){
  };
  const tabs=await step('检查原站标签',async()=>{
   const ts=await stdWaitTabs(()=>true,'没有读到门户标签栏，请回到学校门户首页，点一次红色飞鸿图标重新连接',10000);
-  if(!ts.some(t=>stdIs(t,'工作台')))throw Error('门户里没有“工作台”标签，请先回到门户首页');
+  if(!ts.some(t=>stdIs(t,HOME_KEYS)))throw Error('门户里没有“工作台”（新版原站叫“任务中心”）标签，请先回到门户首页');
   return ts;
  });
  const first=stdPlan(tabs);
  if(!first.close.length&&!first.missing.length){
   await step('切到“快件查询”',()=>stdActivate('快件查询'));
-  return {already:true,tabs:STD_TABS.map(x=>x.name),opened:[],closed:0,seconds:Math.round((Date.now()-stdT0)/1000)};
+  return {already:true,tabs:stdShow(tabs),opened:[],closed:0,seconds:Math.round((Date.now()-stdT0)/1000)};
  }
  let closed=0;const opened=[],lost=[];
  if(tabs.some(t=>t.text==='物流状态调整单')&&await portalSaving())
@@ -334,19 +379,20 @@ async function openStandardPages(){
  // 每开一个都等它加载完、稳住再开下一个；开的时候把别的标准页面弄没了就记下，最后统一再补开一轮（同样等加载完）
  const openOne=async(name,again)=>{
   const before=await stdWaitTabs(()=>true,'读不到门户标签栏',10000);
-  if(before.some(t=>stdIs(t,name)))return;
+  if(stdHas(before,name))return;
   closed+=(await step((again?'补开：':'')+STD_OPEN[name].title,async()=>{const r=await STD_OPEN[name].run();await stdSettle(name,again?1500:600);return r;}))||0;
-  opened.push(name);
   const after=await stdWaitTabs(()=>true,'读不到门户标签栏',10000);
-  const gone=STD_TABS.map(x=>x.name).filter(n=>n!==name&&before.some(t=>stdIs(t,n))&&!after.some(t=>stdIs(t,n)));
+  opened.push(name==='【流程】'&&stdNewSite(after)?FLOW_TODO+'、'+FLOW_DONE:name);
+  const gone=STD_TABS.map(x=>x.name).filter(n=>stdGroup(n)!==name&&before.some(t=>stdIs(t,n))&&!after.some(t=>stdIs(t,n)));
   if(gone.length){lost.push({by:name,gone});stdNote('打开“'+name+'”后，原站的 '+gone.join('、')+' 不见了');}
  };
  const ORDER=['快件查询','【流程】','京工飞鸿两校快件系统'];
  for(const name of ORDER)await openOne(name,false);
  if(lost.length)for(const name of ORDER)await openOne(name,true); // 只补一轮，不来回打转
- await step('最后核对：只留四个标准标签',async()=>{
-  let pl=stdPlan(await stdWaitTabs(()=>true,'读不到门户标签栏',10000));
-  if(pl.close.length){closed+=await stdCloseExtras();pl=stdPlan(await stdWaitTabs(()=>true,'读不到门户标签栏',10000));}
+ let finalTabs=null;
+ await step('最后核对：只留标准标签',async()=>{
+  let pl=stdPlan(finalTabs=await stdWaitTabs(()=>true,'读不到门户标签栏',10000));
+  if(pl.close.length){closed+=await stdCloseExtras();pl=stdPlan(finalTabs=await stdWaitTabs(()=>true,'读不到门户标签栏',10000));}
   if(pl.missing.length){
    const why=lost.filter(l=>l.gone.some(g=>pl.missing.includes(g))).map(l=>'打开“'+l.by+'”时，原站把 '+l.gone.filter(g=>pl.missing.includes(g)).join('、')+' 关掉或替换了');
    throw Error('还缺 '+pl.missing.join('、')+(why.length?'（'+[...new Set(why)].join('；')+'）':'')+'。请在原站手动打开缺的页面');
@@ -354,7 +400,7 @@ async function openStandardPages(){
   if(pl.close.length)throw Error('还有多余标签 '+pl.close.map(c=>c.text).join('、'));
  });
  await step('切到“快件查询”',()=>stdActivate('快件查询'));
- return {already:false,tabs:STD_TABS.map(x=>x.name),opened:[...new Set(opened)],closed,seconds:Math.round((Date.now()-stdT0)/1000),trail:stdTrail.slice()};
+ return {already:false,tabs:stdShow(finalTabs),opened:[...new Set(opened)],closed,seconds:Math.round((Date.now()-stdT0)/1000),trail:stdTrail.slice()};
 }
 
 // v1.0.42：刷新原站（等于人工按一次刷新），再把四个标准标签整理齐。
@@ -384,7 +430,7 @@ async function refreshPortal(){
  for(const end=Date.now()+30000;;){
   const ts=await stdTabs(),key=ts?ts.map(t=>t.text).join('|'):'';
   if(key!==last){last=key;since=Date.now();}
-  if(key&&/(^|\|)工作台(\||$)/.test(key)&&Date.now()-since>=1500)break;
+  if(key&&/(^|\|)(?:工作台|任务中心)(\||$)/.test(key)&&Date.now()-since>=1500)break;
   if(Date.now()>end)throw Error('原站刷新后读不到门户标签栏，请回到原站点一次红色飞鸿图标重新连接');
   await pause(200);
  }
@@ -421,14 +467,14 @@ async function flowWhere(){try{return (await run({type:'flowWhere'})).filter(r=>
 const whereKnown=w=>w.length>0&&w.some(x=>x.visible===true||x.visible===false);
 const whereShowing=w=>(w.find(x=>x.visible)||{}).tab||'';
 const whereText=w=>w.map(x=>pageName(x.file)+(x.visible?' 显示中':' 隐藏')).join('；');
-async function openFlowPage(){
+async function openFlowPage(flowTab){
  const where=await flowWhere();
  if(whereKnown(where)){
   flowStage('检查流程页：'+whereText(where));
   if(whereShowing(where))return true;
-  // 三张分类页都隐藏 = 门户停在别的标签（如快件查询）：切回【流程】标签，等任一分类页显示
-  flowStage('流程页没有显示，点门户【流程】标签');
-  await navigate('flow');
+  // 三张分类页都隐藏 = 门户停在别的标签（如快件查询）：切回【流程】标签（新版原站是「寄件申请信息单-待办/已办」），等任一分类页显示
+  flowStage('流程页没有显示，点门户【流程】标签'+(flowTab?'（新版：寄件申请信息单-'+flowTab+'）':''));
+  await navigate('flow',flowTab);
   const end=Date.now()+25000;
   while(Date.now()<end){
    if(flowCancelled)throw Error('已停止读取流程。');
@@ -442,8 +488,8 @@ async function openFlowPage(){
  // 认不出分类页显示状态时，沿用原来的判断方式
  const probe=async()=>{try{const out=await run({type:'snapshot',kind:'flow'});flowStage('检查流程列表：'+describeFlow(out));return out.some(r=>r&&r.rows);}catch(e){flowStage('检查流程列表出错：'+e.message);return false;}};
  if(await probe())return true;
- flowStage('没读到流程列表行，点门户【流程】标签');
- await navigate('flow');
+ flowStage('没读到流程列表行，点门户【流程】标签'+(flowTab?'（新版：寄件申请信息单-'+flowTab+'）':''));
+ await navigate('flow',flowTab);
  const end=Date.now()+25000;
  while(Date.now()<end){
   if(flowCancelled)throw Error('已停止读取流程。');
@@ -455,7 +501,7 @@ async function openFlowPage(){
 }
 async function ensureFlowTab(flowTab){
  if(flowCancelled)throw Error('已停止读取流程。');
- await openFlowPage();
+ await openFlowPage(flowTab);
  const where=await flowWhere();
  if(whereKnown(where)){
   // 已经显示目标分类页：不点。否则像人工一样点一次就等，5 秒仍没切过去才补点，最多 3 次。
@@ -464,8 +510,10 @@ async function ensureFlowTab(flowTab){
   while(Date.now()<end){
    if(flowCancelled)throw Error('已停止读取流程。');
    if(clicks<3&&(!clicks||Date.now()-lastClick>=5000)){
-    const out=await run({type:'flowTab',flowTab,force:true});clicks++;lastClick=Date.now();
-    flowStage('切到「'+flowTab+'」：'+(out.some(r=>r.clicked)?'点了「'+flowTab+'」（第 '+clicks+' 次）':out.some(r=>r.candidates===0)?'没找到「'+flowTab+'」按钮':out.some(r=>r.timeout)?'原站无响应（8秒）':'未点到')+'；当前显示「'+(whereShowing(w)||'无')+'」');
+    // v1.0.45：新版原站待办/已办是两个门户标签，先点门户标签；没有这种标签（旧版）再点【流程】页里的分类按钮
+    const split=await clickSplitFlowTab(flowTab,clicks>0);
+    const out=split?[{clicked:true}]:await run({type:'flowTab',flowTab,force:true});clicks++;lastClick=Date.now();
+    flowStage('切到「'+flowTab+'」：'+(split?'点了门户「'+FLOW_TODO.replace('待办',flowTab)+'」标签（第 '+clicks+' 次）':out.some(r=>r.clicked)?'点了「'+flowTab+'」（第 '+clicks+' 次）':out.some(r=>r.candidates===0)?'没找到「'+flowTab+'」按钮':out.some(r=>r.timeout)?'原站无响应（8秒）':'未点到')+'；当前显示「'+(whereShowing(w)||'无')+'」');
    }
    await pause(300);
    w=await flowWhere();
@@ -474,7 +522,8 @@ async function ensureFlowTab(flowTab){
   flowStage('点了 '+clicks+' 次，20 秒内「'+flowTab+'」仍没有显示（当前显示「'+(whereShowing(w)||'无')+'」）');
   return false;
  }
- // 认不出分类页显示状态时，沿用原来的样式判断方式
+ // 认不出分类页显示状态时，沿用原来的样式判断方式（新版原站有对应的门户标签时先点它）
+ if(await clickSplitFlowTab(flowTab)){flowStage('切到「'+flowTab+'」：点了门户「'+FLOW_TODO.replace('待办',flowTab)+'」标签');await pause(1500);return true;}
  const click=async()=>{
   const out=await run({type:'flowTab',flowTab});
   const states=out.filter(r=>r.active!==undefined).map(r=>r.active||'未识别').join('、');
@@ -487,7 +536,7 @@ async function ensureFlowTab(flowTab){
  if(await click())return true;
  // 确实不在流程页时才切过去
  flowStage('两次都没确认切到「'+flowTab+'」，点门户【流程】标签后反复重试（最多 20 秒）');
- await navigate('flow');
+ await navigate('flow',flowTab);
  const end=Date.now()+20000;
  while(Date.now()<end){
   if(flowCancelled)throw Error('已停止读取流程。');
@@ -682,7 +731,7 @@ chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
     if(msg.kind==='flow'){
       // 读取当前页：不重新打开流程页，也不做查询，直接点分类后读当前列表
       flowBegin('读取当前页（'+msg.flowTab+'）');
-      await openFlowPage();
+      await openFlowPage(msg.flowTab);
       if(whereKnown(await flowWhere())){
        // 认得出分类页显示状态：确认目标分类页在显示再读（点一次就等，不连点）
        await ensureFlowTab(msg.flowTab);
@@ -690,8 +739,9 @@ chrome.runtime.onMessage.addListener((msg,sender,respond)=>{
        checkFlowPage(snap,msg.flowTab);
        return {...snap,flowTab:msg.flowTab};
       }
-      let ok=false;
-      try{const out=await run({type:'flowTab',flowTab:msg.flowTab});ok=out.some(r=>r.flowSelected);flowStage('切到「'+msg.flowTab+'」：'+(ok?'已在该分类':out.some(r=>r.clicked)?'点了「'+msg.flowTab+'」，1.5 秒后直接读':'未确认，1.5 秒后直接读'));}catch(e){flowStage('切换分类出错：'+e.message);}
+      let ok=false,split=false;
+      try{split=await clickSplitFlowTab(msg.flowTab);if(split)flowStage('切到「'+msg.flowTab+'」：点了门户「'+FLOW_TODO.replace('待办',msg.flowTab)+'」标签，1.5 秒后直接读');}catch(e){if(e.noSplit)throw e;}
+      if(!split){try{const out=await run({type:'flowTab',flowTab:msg.flowTab});ok=out.some(r=>r.flowSelected);flowStage('切到「'+msg.flowTab+'」：'+(ok?'已在该分类':out.some(r=>r.clicked)?'点了「'+msg.flowTab+'」，1.5 秒后直接读':'未确认，1.5 秒后直接读'));}catch(e){flowStage('切换分类出错：'+e.message);}}
       if(!ok)await pause(1500);
       let snap=await flowSnapshotSettled(msg.flowTab);
       // v1.0.14：认不出分类状态时，1.5 秒后读到的可能还是上一分类（第一次读待办会读成已办 9 条）。
